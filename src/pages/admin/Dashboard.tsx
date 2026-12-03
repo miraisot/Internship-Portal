@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { fmtDate, fmtDateTime } from '../../lib/useStudentData'
-import type { Company, CompanyActivity, Position, PositionApplication } from '../../lib/types'
+import type { Company, CompanyActivity, CompanyContact, Position, PositionApplication } from '../../lib/types'
 import { COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, followUpState, isOpenStage, localIso } from '../../lib/crm'
-import { placementStats } from '../../lib/placementStats'
+import { dataIssues, placementStats } from '../../lib/placementStats'
 import { BarList, Columns } from '../../components/Bars'
 
 const STATUS_LABELS: Record<PositionApplication['status'], string> = {
@@ -24,6 +24,8 @@ export default function Dashboard() {
   const [apps, setApps] = useState<PositionApplication[]>([])
   const [acts, setActs] = useState<CompanyActivity[]>([])
   const [poolSize, setPoolSize] = useState(0)
+  const [contacts, setContacts] = useState<Pick<CompanyContact, 'company_id' | 'name' | 'email' | 'phone'>[]>([])
+  const [openIssue, setOpenIssue] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const today = new Date()
@@ -36,7 +38,9 @@ export default function Dashboard() {
       supabase.from('ip_position_applications').select('*'),
       supabase.from('ip_company_activities').select('*').gte('created_at', since).order('created_at', { ascending: false }),
       supabase.from('ip_applications').select('id', { count: 'exact', head: true }).eq('stage', 'pool').gte('pool_until', localIso(today)),
-    ]).then(([c, p, a, k, pool]) => {
+      supabase.from('ip_company_contacts').select('company_id, name, email, phone'),
+    ]).then(([c, p, a, k, pool, ks]) => {
+      setContacts((ks.data as typeof contacts) ?? [])
       const e = [c, p, a, k].find(r => r.error)?.error
       if (e) setErr(e.message)
       setCompanies((c.data as Company[]) ?? []); setPositions((p.data as Position[]) ?? [])
@@ -46,6 +50,7 @@ export default function Dashboard() {
   }, [])
 
   const s = useMemo(() => placementStats({ companies, positions, apps, activities: acts, poolSize, today }), [companies, positions, apps, acts, poolSize])
+  const issues = useMemo(() => dataIssues({ companies, contacts, positions, apps, today }), [companies, contacts, positions, apps])
   const companyName = (id: string) => companies.find(c => c.id === id)?.name ?? '—'
   const posById = new Map(positions.map(p => [p.id, p]))
   const tasks = companies.filter(c => isOpenStage(c.stage) && ['overdue', 'today'].includes(followUpState(c.next_follow_up, today) ?? ''))
@@ -97,6 +102,27 @@ export default function Dashboard() {
           <Stat n={s.overdue + s.dueToday} label="Follow-ups due" to="/admin/companies" />
         </div>
       </section>
+
+      {loaded && (
+        <section className={`card space-y-2 ${issues.length ? 'border-amber-500/40' : ''}`}>
+          <div className="flex items-baseline gap-2">
+            <h2 className="font-semibold">Data to fix</h2>
+            <span className="text-xs text-vs-mute">{issues.length ? 'Keep records complete so follow-ups and reports stay right.' : 'All records look complete.'}</span>
+          </div>
+          {issues.map(x => (
+            <div key={x.key} className="text-sm">
+              <button className="flex items-center gap-2 w-full text-left" onClick={() => setOpenIssue(openIssue === x.key ? null : x.key)}>
+                <span className="pill-warn tabular-nums">{x.items.length}</span>
+                <span>{x.label}</span>
+                <span className="text-xs text-vs-mute ml-auto">{openIssue === x.key ? 'Hide' : 'Show'}</span>
+              </button>
+              {openIssue === x.key && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 pl-9 pt-1 text-xs">
+                  {x.items.slice(0, 30).map(it => <Link key={it.id} className="underline" to={it.link}>{it.name}</Link>)}
+                  {x.items.length > 30 && <span className="text-vs-mute">+{x.items.length - 30} more</span>}
+                </div>)}
+            </div>))}
+        </section>)}
 
       <div className="grid lg:grid-cols-2 gap-6">
         <section className="card space-y-2">

@@ -40,3 +40,28 @@ test('six months, oldest first; older rows ignored', () => {
 test('no candidates → no success rate', () => {
   assert.equal(placementStats({ today, poolSize: 0, companies: [], positions: [], apps: [], activities: [] }).successRate, null)
 })
+
+import { dataIssues } from './placementStats.ts'
+test('data issues find gaps and skip clean data', () => {
+  const r = dataIssues({
+    today,
+    companies: [
+      { id: '1', name: 'A', stage: 'no_response', next_follow_up: null, owner_email: '' },
+      { id: '2', name: 'B', stage: 'hiring', next_follow_up: '2026-12-10', owner_email: 'o@x.org' },
+      { id: '3', name: 'C', stage: 'closed', next_follow_up: null, owner_email: '' },   // closed: ignored
+    ],
+    contacts: [{ company_id: '2', name: 'Pat', email: '', phone: '' }],
+    positions: [{ id: 'p', company: 'B', role: 'Intern', status: 'open', apply_by: '2026-11-30', company_id: '2' }],
+    apps: [
+      { id: 'x', position_id: 'p', email: 's@x.org', status: 'applied', created_at: '2026-11-01T00:00:00Z' },
+      { id: 'y', position_id: 'p', email: 't@x.org', status: 'applied', created_at: '2026-12-01T00:00:00Z' },
+    ],
+  })
+  const by = Object.fromEntries(r.map(x => [x.key, x.items.map(i => i.name)]))
+  assert.deepEqual(by.no_follow_up, ['A'])
+  assert.deepEqual(by.no_contact, ['A'])
+  assert.deepEqual(by.no_owner, ['A'])
+  assert.deepEqual(by.unreachable, ['Pat · B'])
+  assert.deepEqual(by.expired_jd, ['Intern · B'])
+  assert.deepEqual(by.stale_applied, ['s@x.org · Intern'])
+})

@@ -21,9 +21,10 @@ function AdminNav() {
         <NavLink to="/admin/students" className={side}>Students</NavLink>
         <NavLink to="/admin/exceptions" className={side}>Exceptions</NavLink>
       </>)}
-      {staff.super && (<>
-        <div className={group}>Settings</div>
-        <NavLink to="/admin/team" className={side}>Team</NavLink>
+      {(staff.super || staff.coordinator) && (<>
+        <div className={group}>Records</div>
+        <NavLink to="/admin/history" className={side}>Change log</NavLink>
+        {staff.super && <NavLink to="/admin/team" className={side}>Team</NavLink>}
       </>)}
     </nav>
   )

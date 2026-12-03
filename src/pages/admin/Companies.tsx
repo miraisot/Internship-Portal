@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { fmtDate } from '../../lib/useStudentData'
 import { useAuth } from '../../lib/auth'
 import ChoiceField from '../../components/ChoiceField'
+import { friendlyDbError } from '../../lib/audit'
 import type { Company, CompanyContact, Position } from '../../lib/types'
 import {
   COMPANY_STAGES, COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, INDUSTRIES, LOCATIONS, followUpState, isOpenStage, withExisting,
@@ -43,7 +44,7 @@ export default function AdminCompanies() {
     e.preventDefault(); setErr(null)
     const { data, error } = await supabase.from('ip_companies')
       .insert({ ...form, name: form.name.trim(), owner_email: profile?.email ?? '' }).select('id').single()
-    if (error) return setErr(error.code === '23505' ? `${form.name} is already in the list.` : error.message)
+    if (error) return setErr(error.code === '23505' ? `${form.name} is already in the list.` : friendlyDbError(error.message))
     nav(`/admin/companies/${data.id}`)
   }
 

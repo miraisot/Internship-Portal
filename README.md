@@ -43,9 +43,14 @@ Both apps use **the same Supabase project**:
 |---|---|---|
 | Super admin | Web-Evaluator admins (`profiles.role = 'admin'`) | Everything, all colleges; manages the Team page |
 | College admin | Added on Team | Their college's students, exceptions, cycles, applicants, positions + Companies |
-| Placement coordinator | Added on Team | Dashboard, Companies & calls, Positions and applicants for **all** colleges; who is in the talent pool (read-only). Not student records, exceptions or cycles. |
+| Placement coordinator | Added on Team | Runs placements end to end for **all** colleges: Dashboard, Companies & calls (can delete companies and any log entry), Positions and applicants, the placement Change log, and who is in the talent pool (read-only). Not student records, exceptions or cycles. |
 
 The admin area opens on the **Dashboard**. It shows placement analytics (companies, open positions, talent pool, applicants, shortlisted, offers, placed, success rate = placed ÷ students who applied), follow-up tasks, recent calls, companies by stage, applications by status, placements and interactions per month, placed students, and a CSV report.
+
+## Keeping data right
+- **Change log** (Records → Change log): every add, edit and delete on portal data is recorded automatically by the database, with who did it and when. Edits store only the fields that changed (old → new). Deletes keep a full copy, so anything removed can be restored. Log entries can't be edited or removed through the app. Super admins see every area; coordinators see companies, contacts, calls, positions and applicants. You can filter by area, action, person and dates, and download it as a CSV. Each company page also has its own **Change history**.
+- **Data to fix** (Dashboard) lists the gaps: active companies with no next follow-up, companies with no contact or no owner, contacts with no email or phone, open positions past their apply-by date, and applicants still "applied" after 14 days.
+- **Rules the database enforces:** emails and phone numbers must be valid, names can't be blank, company names are unique, and the same contact email can't be added twice to one company.
 
 ## Company outreach (Companies tab)
 A shared pipeline for the placement team, open to every staff member. College admins see all companies too.

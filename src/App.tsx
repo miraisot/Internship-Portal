@@ -14,16 +14,18 @@ import AdminCycle from './pages/admin/Cycle'
 import AdminPositions from './pages/admin/Positions'
 import Team from './pages/admin/Team'
 import Dashboard from './pages/admin/Dashboard'
+import History from './pages/admin/History'
 import AdminCompanies from './pages/admin/Companies'
 import AdminCompany from './pages/admin/Company'
 
-function Protected({ children, admin, superOnly, select }: { children: JSX.Element; admin?: boolean; superOnly?: boolean; select?: boolean }) {
+function Protected({ children, admin, superOnly, select, log }: { children: JSX.Element; admin?: boolean; superOnly?: boolean; select?: boolean; log?: boolean }) {
   const { session, staff, isStaff, canSelect, loading } = useAuth()
   if (loading) return <div className="p-8 text-vs-mute">Loading…</div>
   if (!session) return <Navigate to="/login" replace />
   if (admin && !isStaff) return <Navigate to="/" replace />
   if (superOnly && !staff.super) return <Navigate to="/admin" replace />
   if (select && !canSelect) return <Navigate to="/admin" replace />
+  if (log && !(staff.super || staff.coordinator)) return <Navigate to="/admin" replace />
   return children
 }
 
@@ -61,6 +63,7 @@ export default function App() {
           <Route path="companies" element={<AdminCompanies />} />
           <Route path="companies/:id" element={<AdminCompany />} />
           <Route path="team" element={<Protected superOnly><Team /></Protected>} />
+          <Route path="history" element={<Protected log><History /></Protected>} />
           <Route path="college-admins" element={<Navigate to="/admin/team" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

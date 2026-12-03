@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { fmtDate, fmtDateTime } from '../../lib/useStudentData'
 import { useAuth } from '../../lib/auth'
 import ChoiceField from '../../components/ChoiceField'
+import { describe, friendlyDbError, rowName, AREA_LABELS, type AuditRow } from '../../lib/audit'
 import {
   CAMPUSES, type ActivityKind, type Campus, type Company, type CompanyActivity, type CompanyContact,
   type Position, type PositionApplication, type Warmth,
@@ -37,6 +38,8 @@ export default function AdminCompany() {
   const [jdCampuses, setJdCampuses] = useState<Campus[]>(fixedCampus ? [fixedCampus] : [])
   const [err, setErr] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [history, setHistory] = useState<AuditRow[]>([])
+  const [showHistory, setShowHistory] = useState(false)
 
   async function load() {
     const [c, k, a, p] = await Promise.all([
@@ -47,6 +50,10 @@ export default function AdminCompany() {
     ])
     if (c.error) setErr(c.error.message)
     setCompany(c.data as Company | null); setEdit(c.data as Company | null)
+    if (staff.super || staff.coordinator) {
+      const h = await supabase.from('ip_audit_log').select('*').or(`row_id.eq.${id},ref_id.eq.${id}`).order('at', { ascending: false }).limit(200)
+      setHistory((h.data as AuditRow[]) ?? [])
+    }
     setContacts((k.data as CompanyContact[]) ?? [])
     setActs((a.data as CompanyActivity[]) ?? [])
     const ps = (p.data as Position[]) ?? []
@@ -67,22 +74,24 @@ export default function AdminCompany() {
       name: name.trim(), website, industry, location, owner_email: owner_email.trim().toLowerCase(), notes, stage,
       next_follow_up: next_follow_up || null, updated_at: new Date().toISOString(),
     }).eq('id', company!.id)
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendlyDbError(error.message))
     setSaved(true); load()
   }
 
   async function addContact(e: FormEvent) {
     e.preventDefault(); setErr(null)
     const { error } = await supabase.from('ip_company_contacts').insert({ ...contact, company_id: company!.id })
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendlyDbError(error.message))
     setContact(blankContact); load()
   }
   async function setWarmth(k: CompanyContact, warmth: Warmth) {
-    await supabase.from('ip_company_contacts').update({ warmth }).eq('id', k.id); load()
+    const { error } = await supabase.from('ip_company_contacts').update({ warmth }).eq('id', k.id)
+    if (error) setErr(friendlyDbError(error.message)); load()
   }
   async function removeContact(k: CompanyContact) {
-    if (!confirm(`Remove ${k.name}? Their past activity stays in the log.`)) return
-    await supabase.from('ip_company_contacts').delete().eq('id', k.id); load()
+    if (!confirm(`Remove ${k.name}? Their past calls stay in the activity log, and a copy is kept in the change log.`)) return
+    const { error } = await supabase.from('ip_company_contacts').delete().eq('id', k.id)
+    if (error) setErr(friendlyDbError(error.message)); load()
   }
 
   function pickOutcome(outcome: CompanyStage | '') {
@@ -100,13 +109,13 @@ export default function AdminCompany() {
       rating: log.kind === 'feedback' && log.rating ? Number(log.rating) : null,
       note: log.note,
     })
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendlyDbError(error.message))
     setLog(blankLog); load()
   }
   async function removeLog(a: CompanyActivity) {
     if (!confirm('Delete this log entry? The company stage stays as it is.')) return
     const { error } = await supabase.from('ip_company_activities').delete().eq('id', a.id)
-    if (error) setErr(error.message); load()
+    if (error) setErr(friendlyDbError(error.message)); load()
   }
 
   async function addJd(e: FormEvent) {
@@ -115,7 +124,7 @@ export default function AdminCompany() {
       ...jd, apply_by: jd.apply_by || null, company: company!.name, company_id: company!.id,
       campuses: fixedCampus ? [fixedCampus] : jdCampuses,
     })
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendlyDbError(error.message))
     setJd(blankJd)
     // A JD in hand moves an early-stage company forward.
     if (['new', 'no_response', 'call_back', 'not_hiring', 'hiring'].includes(company!.stage)) {
@@ -128,9 +137,9 @@ export default function AdminCompany() {
   }
 
   async function removeCompany() {
-    if (!confirm(`Delete ${company!.name} with all contacts and the activity log? Positions stay, unlinked. This can't be undone.`)) return
+    if (!confirm(`Delete ${company!.name} with all its contacts and calls? Positions stay, unlinked. A full copy is kept in the change log.`)) return
     const { error } = await supabase.from('ip_companies').delete().eq('id', company!.id)
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendlyDbError(error.message))
     nav('/admin/companies')
   }
 
@@ -236,7 +245,7 @@ export default function AdminCompany() {
           <div className="col-span-2 flex items-center gap-3">
             <button className="btn-sm">Save details</button>
             {saved && <span className="text-xs text-vs-mute">Saved</span>}
-            {staff.super && <button type="button" className="btn-ghost text-xs ml-auto" onClick={removeCompany}>Delete company</button>}
+            {(staff.super || staff.coordinator) && <button type="button" className="btn-ghost text-xs ml-auto" onClick={removeCompany}>Delete company</button>}
           </div>
         </form>
       </div>
@@ -289,12 +298,28 @@ export default function AdminCompany() {
               {a.rating && <span className="pill-info">{'★'.repeat(a.rating)}{'☆'.repeat(5 - a.rating)}</span>}
               {a.follow_up_on && <span className="text-xs text-vs-mute">follow up {fmtDate(a.follow_up_on)}</span>}
               <span className="text-xs text-vs-mute ml-auto">{a.created_by} · {fmtDateTime(a.created_at)}</span>
-              {(staff.super || a.created_by === profile?.email?.toLowerCase()) &&
+              {(staff.super || staff.coordinator || a.created_by === profile?.email?.toLowerCase()) &&
                 <button className="btn-ghost text-xs" onClick={() => removeLog(a)}>Delete</button>}
             </div>
             {a.note && <p className="mt-1 whitespace-pre-wrap">{a.note}</p>}
           </div>))}
       </section>
+
+      {(staff.super || staff.coordinator) && (
+        <section className="card space-y-2">
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold">Change history ({history.length})</h2>
+            <span className="text-xs text-vs-mute">Every edit to this company, its contacts, calls and positions.</span>
+            <button className="btn-ghost text-xs ml-auto" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide' : 'Show'}</button>
+          </div>
+          {showHistory && history.map(h => (
+            <div key={h.id} className="text-xs flex flex-wrap gap-2 border-b border-white/5 pb-1">
+              <span className="text-vs-mute whitespace-nowrap">{fmtDateTime(h.at)}</span>
+              <span>{h.actor_email ?? 'system'}</span>
+              <span className="pill-mute">{AREA_LABELS[h.table_name] ?? h.table_name}{h.table_name !== 'ip_companies' ? ` · ${rowName(h)}` : ''}</span>
+              <span className="w-full sm:w-auto">{describe(h).join(' · ')}</span>
+            </div>))}
+        </section>)}
     </div>
   )
 }

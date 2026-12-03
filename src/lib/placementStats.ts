@@ -80,3 +80,39 @@ export function placementStats(i: StatsInput): PlacementStats {
     months,
   }
 }
+
+/** Gaps in the data that someone should fix. Thresholds are tweakable here. */
+export const STALE_APPLIED_DAYS = 14
+
+export interface DataIssue { key: string; label: string; items: { id: string; name: string; link: string }[] }
+
+export function dataIssues(i: {
+  companies: { id: string; name: string; stage: CompanyStage; next_follow_up: string | null; owner_email: string }[]
+  contacts: { company_id: string; name: string; email: string; phone: string }[]
+  positions: { id: string; company: string; role: string; status: 'open' | 'closed'; apply_by: string | null; company_id: string | null }[]
+  apps: { id: string; position_id: string; email: string; status: AppStatus; created_at: string; status_changed_at?: string }[]
+  today: Date
+}): DataIssue[] {
+  const open = i.companies.filter(c => isOpenStage(c.stage))
+  const withContacts = new Set(i.contacts.map(k => k.company_id))
+  const todayIso = `${i.today.getFullYear()}-${String(i.today.getMonth() + 1).padStart(2, '0')}-${String(i.today.getDate()).padStart(2, '0')}`
+  const staleBefore = i.today.getTime() - STALE_APPLIED_DAYS * 86400000
+  const pos = new Map(i.positions.map(p => [p.id, p]))
+  const co = (c: { id: string; name: string }) => ({ id: c.id, name: c.name, link: `/admin/companies/${c.id}` })
+  const issues: DataIssue[] = [
+    { key: 'no_follow_up', label: 'Active companies with no next follow-up date',
+      items: open.filter(c => c.stage !== 'new' && !c.next_follow_up).map(co) },
+    { key: 'no_contact', label: 'Companies with no contact person', items: open.filter(c => !withContacts.has(c.id)).map(co) },
+    { key: 'no_owner', label: 'Companies with no owner', items: open.filter(c => !c.owner_email).map(co) },
+    { key: 'unreachable', label: 'Contacts with no email or phone',
+      items: i.contacts.filter(k => !k.email && !k.phone).map(k => ({
+        id: `${k.company_id}:${k.name}`, name: `${k.name} · ${i.companies.find(c => c.id === k.company_id)?.name ?? ''}`, link: `/admin/companies/${k.company_id}` })) },
+    { key: 'expired_jd', label: 'Open positions past their apply-by date',
+      items: i.positions.filter(p => p.status === 'open' && p.apply_by && p.apply_by < todayIso).map(p => ({
+        id: p.id, name: `${p.role} · ${p.company}`, link: p.company_id ? `/admin/companies/${p.company_id}` : '/admin/positions' })) },
+    { key: 'stale_applied', label: `Applicants still "applied" after ${STALE_APPLIED_DAYS} days`,
+      items: i.apps.filter(a => a.status === 'applied' && new Date(a.status_changed_at ?? a.created_at).getTime() < staleBefore).map(a => ({
+        id: a.id, name: `${a.email} · ${pos.get(a.position_id)?.role ?? ''}`, link: '/admin/positions' })) },
+  ]
+  return issues.filter(x => x.items.length)
+}

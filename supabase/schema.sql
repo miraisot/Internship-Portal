@@ -504,14 +504,14 @@ $storage$;
 --   profiles_shared, interviewing, hired, closed
 create table if not exists public.ip_companies (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null check (btrim(name) <> ''),
   website text not null default '',
   industry text not null default '',
   location text not null default '',
   stage text not null default 'new' check (stage in ('new','no_response','call_back','not_hiring','hiring',
     'jd_received','profiles_shared','interviewing','hired','closed')),
   next_follow_up date,
-  owner_email text not null default '',
+  owner_email text not null default '' check (owner_email = '' or owner_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
   notes text not null default '',
   created_by text not null default coalesce(public.current_email(), ''),
   created_at timestamptz not null default now(),
@@ -524,16 +524,19 @@ create index if not exists ip_companies_follow_up_idx on public.ip_companies (ne
 create table if not exists public.ip_company_contacts (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.ip_companies(id) on delete cascade,
-  name text not null,
+  name text not null check (btrim(name) <> ''),
   title text not null default '',
-  email text not null default '',
-  phone text not null default '',
+  email text not null default '' check (email = '' or email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  phone text not null default '' check (phone = '' or phone ~ '^[+0-9 ()-]{7,20}$'),
   linkedin text not null default '',
   warmth text not null default 'unknown' check (warmth in ('warm','cold','unknown')),
   notes text not null default '',
   created_at timestamptz not null default now()
 );
 create index if not exists ip_company_contacts_company_idx on public.ip_company_contacts (company_id);
+-- The same person can't be added twice to one company.
+create unique index if not exists ip_company_contacts_email_uniq
+  on public.ip_company_contacts (company_id, lower(email)) where email <> '';
 
 -- Every touchpoint, plus feedback from the company (rating 1-5).
 create table if not exists public.ip_company_activities (
@@ -575,7 +578,7 @@ alter table public.ip_companies          enable row level security;
 alter table public.ip_company_contacts   enable row level security;
 alter table public.ip_company_activities enable row level security;
 -- Staff (super admins and college admins) work the pipeline together;
--- only super admins delete companies.
+-- only super admins and coordinators delete companies (kept in the change log).
 drop policy if exists ip_companies_staff on public.ip_companies;
 create policy ip_companies_staff on public.ip_companies for select using (public.ip_is_staff());
 drop policy if exists ip_companies_staff_ins on public.ip_companies;
@@ -583,11 +586,11 @@ create policy ip_companies_staff_ins on public.ip_companies for insert with chec
 drop policy if exists ip_companies_staff_upd on public.ip_companies;
 create policy ip_companies_staff_upd on public.ip_companies for update using (public.ip_is_staff()) with check (public.ip_is_staff());
 drop policy if exists ip_companies_super_del on public.ip_companies;
-create policy ip_companies_super_del on public.ip_companies for delete using (public.is_admin());
+create policy ip_companies_super_del on public.ip_companies for delete using (public.is_admin() or public.ip_is_coordinator());
 drop policy if exists ip_company_contacts_staff on public.ip_company_contacts;
 create policy ip_company_contacts_staff on public.ip_company_contacts for all
   using (public.ip_is_staff()) with check (public.ip_is_staff());
--- Activities are a log: staff add and read; only the author or a super admin removes one.
+-- Activities are a log: staff add and read; only the author, a coordinator or a super admin removes one.
 drop policy if exists ip_company_activities_read on public.ip_company_activities;
 create policy ip_company_activities_read on public.ip_company_activities for select using (public.ip_is_staff());
 drop policy if exists ip_company_activities_ins on public.ip_company_activities;
@@ -595,7 +598,74 @@ create policy ip_company_activities_ins on public.ip_company_activities for inse
   with check (public.ip_is_staff() and created_by = coalesce(public.current_email(), ''));
 drop policy if exists ip_company_activities_del on public.ip_company_activities;
 create policy ip_company_activities_del on public.ip_company_activities for delete
-  using (public.is_admin() or created_by = public.current_email());
+  using (public.is_admin() or public.ip_is_coordinator() or created_by = public.current_email());
+
+-- ---------- Change log (audit trail) ------------------------------------
+-- Every insert, update and delete on portal tables is recorded with who did
+-- it and when. Updates store only the fields that changed ({field: [old, new]});
+-- deletes store the whole old row, so anything removed can be put back.
+-- Nobody can edit or delete log rows through the API (no write policies).
+create table if not exists public.ip_audit_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  actor_email text,                              -- null = SQL editor / script
+  table_name text not null,
+  row_id text,
+  ref_id text,                                   -- parent: company, position or cycle id
+  action text not null check (action in ('insert','update','delete')),
+  changes jsonb not null default '{}'
+);
+create index if not exists ip_audit_log_at_idx on public.ip_audit_log (at desc);
+create index if not exists ip_audit_log_row_idx on public.ip_audit_log (table_name, row_id);
+create index if not exists ip_audit_log_ref_idx on public.ip_audit_log (ref_id);
+
+create or replace function public.ip_audit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  o jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+  n jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+  d jsonb := '{}';
+  k text;
+begin
+  if tg_op = 'UPDATE' then
+    for k in select jsonb_object_keys(n) loop
+      -- bookkeeping columns change on every save; skip them
+      if k not in ('updated_at','status_changed_at','imported_at','imported_by') and (o->k) is distinct from (n->k) then
+        d := d || jsonb_build_object(k, jsonb_build_array(o->k, n->k));
+      end if;
+    end loop;
+    if d = '{}'::jsonb then return null; end if;   -- nothing really changed
+  else
+    d := coalesce(n, o);
+  end if;
+  insert into public.ip_audit_log (actor_email, table_name, row_id, ref_id, action, changes)
+  values (public.current_email(), tg_table_name,
+          coalesce(n->>'id', o->>'id', n->>'email', o->>'email'),
+          coalesce(n->>'company_id', o->>'company_id', n->>'position_id', o->>'position_id', n->>'cycle_id', o->>'cycle_id'),
+          lower(tg_op), d);
+  return null;
+end $$;
+
+do $audit$
+declare t text;
+begin
+  foreach t in array array['ip_student_records','ip_exceptions','ip_cycles','ip_applications','ip_positions',
+    'ip_position_applications','ip_campus_admins','ip_coordinators','ip_companies','ip_company_contacts',
+    'ip_company_activities'] loop
+    execute format('drop trigger if exists ip_audit on public.%I', t);
+    execute format('create trigger ip_audit after insert or update or delete on public.%I
+                    for each row execute function public.ip_audit()', t);
+  end loop;
+end
+$audit$;
+
+alter table public.ip_audit_log enable row level security;
+-- Super admins read everything. Coordinators read the placement side
+-- (companies, contacts, calls, positions, applicants) for every college.
+drop policy if exists ip_audit_read on public.ip_audit_log;
+create policy ip_audit_read on public.ip_audit_log for select using (
+  public.is_admin() or (public.ip_is_coordinator() and table_name in
+    ('ip_companies','ip_company_contacts','ip_company_activities','ip_positions','ip_position_applications')));
 
 -- ---------- API access ------------------------------------------------------
 -- Newer Supabase projects don't expose new tables to the Data API
@@ -608,6 +678,7 @@ grant select, insert, update, delete on
   public.ip_campus_admins, public.ip_companies, public.ip_company_contacts,
   public.ip_company_activities, public.ip_coordinators
   to authenticated;
+grant select on public.ip_audit_log to authenticated;
 grant execute on function
   public.ip_in_pool(text), public.ip_whoami(), public.ip_my_campus(),
   public.ip_list_projects(), public.ip_push_assignments(uuid), public.ip_pull_scores(uuid)
@@ -615,7 +686,7 @@ grant execute on function
 notify pgrst, 'reload schema';
 
 -- ---------- Check ----------------------------------------------------------
--- The result grid should list 11 tables, 15 functions and the bucket.
+-- The result grid should list 12 tables, 16 functions and the bucket.
 select 'table' as kind, table_name as name from information_schema.tables
   where table_schema = 'public' and table_name like 'ip\_%'
 union all
