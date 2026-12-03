@@ -45,6 +45,8 @@ A shared pipeline for the placement team, open to every staff member. College ad
 - **Log an interaction** (call, email, meeting, LinkedIn, note or feedback). Choosing an outcome moves the company to that stage and pre-fills the next follow-up. The defaults are in `src/lib/crm.ts`: no response gets 3 days, call back later 1 month, not hiring 3 months. Change the date if the company gave one.
 - **Follow-ups due** at the top lists every company whose follow-up is today or overdue.
 - **Adding a JD** on a company creates a position linked to it. The company page then counts applied, shortlisted, offered and accepted students per JD. Feedback entries carry a 1–5 rating, and the page shows the average.
+- **Industry and Location** are dropdowns. The lists are in `src/lib/crm.ts`, and "Other…" lets you type anything else.
+- **Sample data:** `npm run db:sample` adds 7 example companies, each ending in "(sample)", one at every stage, with contacts, call history, feedback and follow-ups that are overdue, due today and coming up. Their positions are closed, so students never see them. `npm run db:sample:remove` deletes them, and real companies are not touched.
 
 ## Setup
 

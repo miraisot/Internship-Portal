@@ -72,3 +72,19 @@ export function followUpState(date: string | null, today: Date): FollowUpState |
   const week = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7)
   return date <= localIso(week) ? 'soon' : 'later'
 }
+
+/** Dropdown choices for companies. "Other…" in the form allows anything else. */
+export const INDUSTRIES = [
+  'IT services', 'SaaS / product', 'AI / ML', 'FinTech', 'EdTech', 'HealthTech', 'E-commerce',
+  'Consulting', 'Cybersecurity', 'Gaming', 'Media / marketing', 'Manufacturing',
+] as const
+export const LOCATIONS = [
+  'Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi NCR', 'Chennai', 'Kolkata',
+  'Ahmedabad', 'Jaipur', 'Indore', 'Remote', 'Outside India',
+] as const
+
+/** The fixed list plus any other values already saved, so past entries stay selectable. */
+export function withExisting(base: readonly string[], used: string[]): string[] {
+  const extra = [...new Set(used.map(v => v.trim()).filter(v => v && !base.includes(v)))].sort()
+  return [...base, ...extra]
+}

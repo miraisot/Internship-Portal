@@ -3,7 +3,10 @@
 // same connection. Safe to re-run (schema.sql is idempotent). If anything
 // fails, it rolls back and nothing changes.
 //
-//   npm run db:apply
+//   npm run db:apply                 supabase/schema.sql
+//   npm run db:sample                supabase/sample-companies.sql
+//   npm run db:sample:remove         supabase/sample-companies-remove.sql
+//   node scripts/apply-schema.mjs <file.sql>
 //
 // Needs SUPABASE_DB_URL in .env (Supabase dashboard → Connect → Session pooler).
 // Refuses to run if that database isn't the project in VITE_SUPABASE_URL.
@@ -34,14 +37,20 @@ if (!apiRef || apiRef !== dbRef) fail('These are different projects. Fix .env so
 const client = new pg.Client({ user, password: decodeURIComponent(password), host, port: Number(port), database, ssl: { rejectUnauthorized: false } })
 await client.connect()
 
-const SCHEMA = 'supabase/schema.sql'
+const SCHEMA = process.argv[2] || 'supabase/schema.sql'
+const isSchema = SCHEMA.endsWith('schema.sql')
 const sql = readFileSync(SCHEMA, 'utf8')
 try {
   await client.query('begin')
-  await client.query(sql)
+  const res = await client.query(sql)
+  const last = [res].flat().at(-1)
   await client.query("notify pgrst, 'reload schema'")
   await client.query('commit')
   console.log(`\nApplied ${SCHEMA} (committed) and asked the API to reload.`)
+  if (!isSchema) {
+    if (last?.rows?.length) console.table(last.rows)
+    await client.end(); process.exit(0)
+  }
 } catch (e) {
   await client.query('rollback').catch(() => {})
   const line = e.position ? sql.slice(0, Number(e.position)).split('\n').length : null

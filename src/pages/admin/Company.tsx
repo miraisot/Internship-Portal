@@ -3,12 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { fmtDate, fmtDateTime } from '../../lib/useStudentData'
 import { useAuth } from '../../lib/auth'
+import ChoiceField from '../../components/ChoiceField'
 import {
   CAMPUSES, type ActivityKind, type Campus, type Company, type CompanyActivity, type CompanyContact,
   type Position, type PositionApplication, type Warmth,
 } from '../../lib/types'
 import {
-  COMPANY_STAGES, COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, defaultFollowUp, localIso, type CompanyStage,
+  COMPANY_STAGES, COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, INDUSTRIES, LOCATIONS, defaultFollowUp, localIso,
+  withExisting, type CompanyStage,
 } from '../../lib/crm'
 
 const KINDS: ActivityKind[] = ['call', 'email', 'meeting', 'linkedin', 'note', 'feedback']
@@ -220,8 +222,10 @@ export default function AdminCompany() {
           <h2 className="font-semibold col-span-2">Details</h2>
           <div><label className="label">Name</label><input className="input" value={edit.name} onChange={E('name')} required /></div>
           <div><label className="label">Website</label><input className="input" value={edit.website} onChange={E('website')} /></div>
-          <div><label className="label">Industry</label><input className="input" value={edit.industry} onChange={E('industry')} /></div>
-          <div><label className="label">Location</label><input className="input" value={edit.location} onChange={E('location')} /></div>
+          <div><label className="label">Industry</label>
+            <ChoiceField value={edit.industry} options={withExisting(INDUSTRIES, [company.industry])} onChange={industry => setEdit({ ...edit, industry })} /></div>
+          <div><label className="label">Location</label>
+            <ChoiceField value={edit.location} options={withExisting(LOCATIONS, [company.location])} onChange={location => setEdit({ ...edit, location })} /></div>
           <div><label className="label">Owner (team email)</label><input className="input" value={edit.owner_email} onChange={E('owner_email')} /></div>
           <div><label className="label">Stage</label>
             <select className="input" value={edit.stage} onChange={E('stage')}>
@@ -255,7 +259,7 @@ export default function AdminCompany() {
         <form onSubmit={addJd} className="grid sm:grid-cols-4 gap-2 pt-2 border-t border-white/5">
           <div className="sm:col-span-4 text-sm text-vs-mute">Got a JD? Add it as a position so pool students can apply. Manage applicants on the Positions page.</div>
           <input className="input" placeholder="Role" value={jd.role} onChange={e => setJd({ ...jd, role: e.target.value })} required />
-          <input className="input" placeholder="Location" value={jd.location} onChange={e => setJd({ ...jd, location: e.target.value })} />
+          <ChoiceField value={jd.location} options={LOCATIONS} placeholder="Location…" onChange={location => setJd({ ...jd, location })} />
           <input className="input" placeholder="Stipend" value={jd.stipend} onChange={e => setJd({ ...jd, stipend: e.target.value })} />
           <input className="input" type="date" title="Apply by" value={jd.apply_by} onChange={e => setJd({ ...jd, apply_by: e.target.value })} />
           <textarea className="input sm:col-span-4 h-20" placeholder="Description / JD text" value={jd.description} onChange={e => setJd({ ...jd, description: e.target.value })} />

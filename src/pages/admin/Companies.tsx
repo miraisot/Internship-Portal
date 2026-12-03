@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { fmtDate } from '../../lib/useStudentData'
 import { useAuth } from '../../lib/auth'
+import ChoiceField from '../../components/ChoiceField'
 import type { Company, CompanyContact, Position } from '../../lib/types'
 import {
-  COMPANY_STAGES, COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, followUpState, isOpenStage,
+  COMPANY_STAGES, COMPANY_STAGE_LABELS, COMPANY_STAGE_PILL, INDUSTRIES, LOCATIONS, followUpState, isOpenStage, withExisting,
   type CompanyStage, type FollowUpState,
 } from '../../lib/crm'
 
@@ -91,8 +92,12 @@ export default function AdminCompanies() {
         <div className="sm:col-span-5 font-semibold">Add a company</div>
         <div><label className="label">Name</label><input className="input" value={form.name} onChange={set('name')} required /></div>
         <div><label className="label">Website</label><input className="input" value={form.website} onChange={set('website')} /></div>
-        <div><label className="label">Industry</label><input className="input" value={form.industry} onChange={set('industry')} /></div>
-        <div><label className="label">Location</label><input className="input" value={form.location} onChange={set('location')} /></div>
+        <div><label className="label">Industry</label>
+          <ChoiceField value={form.industry} options={withExisting(INDUSTRIES, companies.map(c => c.industry))}
+            onChange={industry => setForm({ ...form, industry })} /></div>
+        <div><label className="label">Location</label>
+          <ChoiceField value={form.location} options={withExisting(LOCATIONS, companies.map(c => c.location))}
+            onChange={location => setForm({ ...form, location })} /></div>
         <div><button className="btn">Add</button></div>
         {err && <p className="text-sm text-rose-300 sm:col-span-5">{err}</p>}
       </form>
