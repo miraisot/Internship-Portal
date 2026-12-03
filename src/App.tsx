@@ -5,14 +5,23 @@ import Shell from './components/Shell'
 import Login from './pages/Login'
 import StudentHome from './pages/student/StudentHome'
 import Apply from './pages/student/Apply'
-import Positions from './pages/student/Positions'
 import Exceptions from './pages/student/Exceptions'
+import Profile from './pages/student/Profile'
+import Drives from './pages/student/Drives'
+import Readiness from './pages/student/Readiness'
+import Assessments from './pages/student/Assessments'
 import AdminStudents from './pages/admin/Students'
 import AdminExceptions from './pages/admin/Exceptions'
 import AdminCycles from './pages/admin/Cycles'
 import AdminCycle from './pages/admin/Cycle'
-import AdminPositions from './pages/admin/Positions'
-import CollegeAdmins from './pages/admin/CollegeAdmins'
+import AdminDrives from './pages/admin/Drives'
+import Admins from './pages/admin/Admins'
+import Overview from './pages/admin/Overview'
+import Analytics from './pages/admin/Analytics'
+import Approvals from './pages/admin/Approvals'
+import AdminReadiness from './pages/admin/Readiness'
+import AdminAssessments from './pages/admin/Assessments'
+import Audit from './pages/admin/Audit'
 
 function Protected({ children, admin, superOnly }: { children: JSX.Element; admin?: boolean; superOnly?: boolean }) {
   const { session, staff, isStaff, loading } = useAuth()
@@ -43,17 +52,29 @@ export default function App() {
         <Route element={<Protected><Shell /></Protected>}>
           <Route path="/" element={<StudentHome />} />
           <Route path="/apply/:cycleId" element={<Apply />} />
-          <Route path="/positions" element={<Positions />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/drives" element={<Drives />} />
+          <Route path="/positions" element={<Navigate to="/drives" replace />} />
+          <Route path="/readiness" element={<Readiness />} />
+          <Route path="/assessments" element={<Assessments />} />
           <Route path="/exceptions" element={<Exceptions />} />
         </Route>
         <Route path="/admin" element={<Protected admin><Shell admin /></Protected>}>
-          <Route index element={<Navigate to="cycles" replace />} />
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<Overview />} />
+          <Route path="analytics" element={<Analytics />} />
           <Route path="students" element={<AdminStudents />} />
+          <Route path="approvals" element={<Approvals />} />
           <Route path="exceptions" element={<AdminExceptions />} />
           <Route path="cycles" element={<AdminCycles />} />
           <Route path="cycles/:id" element={<AdminCycle />} />
-          <Route path="positions" element={<AdminPositions />} />
-          <Route path="college-admins" element={<Protected superOnly><CollegeAdmins /></Protected>} />
+          <Route path="drives" element={<AdminDrives />} />
+          <Route path="positions" element={<Navigate to="/admin/drives" replace />} />
+          <Route path="readiness" element={<AdminReadiness />} />
+          <Route path="assessments" element={<AdminAssessments />} />
+          <Route path="audit" element={<Audit />} />
+          <Route path="admins" element={<Protected superOnly><Admins /></Protected>} />
+          <Route path="college-admins" element={<Navigate to="/admin/admins" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

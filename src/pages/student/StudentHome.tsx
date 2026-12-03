@@ -66,6 +66,31 @@ export default function StudentHome() {
         </div>
       </section>
 
+      {cycles.length > 0 && (
+        <section className="card">
+          <h2 className="text-lg font-semibold mb-3">Eligibility by cycle</h2>
+          <div className="overflow-auto">
+            <table className="table min-w-[560px]">
+              <thead><tr><th>Cycle</th><th>Apply by</th><th>Status</th><th>You</th></tr></thead>
+              <tbody>{cycles.map(c => {
+                const mine = applications.find(a => a.cycle_id === c.id)
+                const isOpen = c.status === 'open' && new Date(c.apply_until) > now
+                return (
+                  <tr key={c.id}>
+                    <td className="font-medium">{c.name}</td>
+                    <td>{fmtDateTime(c.apply_until)}</td>
+                    <td><span className={isOpen ? 'pill-ok' : 'pill-mute'}>{isOpen ? 'Open' : c.status === 'open' ? 'Applications closed' : c.status}</span></td>
+                    <td>{mine ? <span className="pill-info">{STAGE_LABELS[mine.stage]}</span>
+                      : !isOpen ? <span className="text-vs-mute text-xs">—</span>
+                      : elig.eligible ? <span className="pill-ok">Eligible</span> : <span className="pill-bad">Not eligible</span>}</td>
+                  </tr>
+                )
+              })}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {applications.length > 0 && (
         <section className="card">
           <h2 className="text-lg font-semibold mb-3">History</h2>

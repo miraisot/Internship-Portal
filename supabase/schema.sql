@@ -122,31 +122,64 @@ alter table public.ip_student_records add column if not exists campus text
 alter table public.ip_cycles add column if not exists campus text
   check (campus in ('Hi-Tech','RGIB','JU'));
 alter table public.ip_positions add column if not exists campuses text[] not null default '{}';
+-- Batch / branch / semester come from the same import sheet
+alter table public.ip_student_records add column if not exists batch text;          -- e.g. "2023-27"
+alter table public.ip_student_records add column if not exists branch text;
+alter table public.ip_student_records add column if not exists semester int;
 
--- College admins manage only their own college. Super admins are
--- Web-Evaluator admins (profiles.role = 'admin') and see every college.
+-- ---------- Portal admins (3 levels) ---------------------------------------
+-- Web-Evaluator admins (profiles.role = 'admin') get NO portal access by
+-- themselves. Every portal admin is a row here:
+--   special  - every college; manages the other admins (campus is null)
+--   approved - one college; may also edit the hiring pipeline (drives, rounds, results)
+--   college  - one college; records, approvals, readiness, assessments; pipeline is view-only
+-- The first special admin is added once in the SQL editor (see README).
 create table if not exists public.ip_campus_admins (
   email text primary key,                       -- lowercased; can be added before they sign up
-  campus text not null check (campus in ('Hi-Tech','RGIB','JU')),
+  campus text check (campus in ('Hi-Tech','RGIB','JU')),
   added_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.ip_campus_admins add column if not exists role text not null default 'college';
+alter table public.ip_campus_admins alter column campus drop not null;
+alter table public.ip_campus_admins drop constraint if exists ip_campus_admins_role_check;
+alter table public.ip_campus_admins add constraint ip_campus_admins_role_check
+  check (role in ('special','approved','college') and (role = 'special' or campus is not null));
 
--- College of the signed-in college admin (null if not one)
-create or replace function public.ip_admin_campus() returns text
+-- Portal role of the signed-in user (null = not a portal admin)
+create or replace function public.ip_admin_role() returns text
 language sql stable security definer set search_path = public as $$
-  select campus from public.ip_campus_admins where lower(email) = public.current_email();
+  select role from public.ip_campus_admins where lower(email) = public.current_email();
 $$;
 
--- Can the signed-in user manage this college? Super admins: any college.
+create or replace function public.ip_is_special() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(public.ip_admin_role() = 'special', false);
+$$;
+
+-- College of the signed-in approved/college admin (null for special admins and students)
+create or replace function public.ip_admin_campus() returns text
+language sql stable security definer set search_path = public as $$
+  select campus from public.ip_campus_admins where lower(email) = public.current_email() and role <> 'special';
+$$;
+
+-- Can the signed-in user manage this college? Special admins: any college.
 create or replace function public.ip_can_manage(p_campus text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_admin() or (p_campus is not null and p_campus = public.ip_admin_campus());
+  select public.ip_is_special() or (p_campus is not null and p_campus = public.ip_admin_campus());
+$$;
+
+-- Can the signed-in user edit the hiring pipeline for this college?
+-- Special admins: any college. Approved admins: their college. College admins: never.
+create or replace function public.ip_can_edit_pipeline(p_campus text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.ip_is_special()
+      or (public.ip_admin_role() = 'approved' and p_campus is not null and p_campus = public.ip_admin_campus());
 $$;
 
 create or replace function public.ip_is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_admin() or public.ip_admin_campus() is not null;
+  select public.ip_is_special() or public.ip_admin_campus() is not null;
 $$;
 
 -- A student's college: import sheet, else Web-Evaluator profile, else roster
@@ -166,8 +199,8 @@ $$;
 -- Who am I in the portal? Used by the app to pick admin views.
 create or replace function public.ip_whoami() returns json
 language sql stable security definer set search_path = public as $$
-  select json_build_object('super', public.is_admin(), 'admin_campus', public.ip_admin_campus(),
-                           'campus', public.ip_my_campus());
+  select json_build_object('super', public.ip_is_special(), 'role', public.ip_admin_role(),
+                           'admin_campus', public.ip_admin_campus(), 'campus', public.ip_my_campus());
 $$;
 
 -- ---------- Helper: is this student currently in the pool? ---------------
@@ -217,24 +250,28 @@ drop policy if exists ip_applications_admin on public.ip_applications;
 create policy ip_applications_admin on public.ip_applications for all
   using (public.ip_can_manage((select c.campus from public.ip_cycles c where c.id = cycle_id)))
   with check (public.ip_can_manage((select c.campus from public.ip_cycles c where c.id = cycle_id)));
--- Positions: super admins any; a college admin only positions open to just their college
+-- Positions (company drives) are hiring pipeline: special admins edit any;
+-- an approved admin edits drives open to just their college. College admins only read.
 drop policy if exists ip_positions_admin on public.ip_positions;
 create policy ip_positions_admin on public.ip_positions for all
-  using (public.is_admin() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]))
-  with check (public.is_admin() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]));
+  using (public.ip_is_special() or (public.ip_admin_role() = 'approved' and campuses = array[public.ip_admin_campus()]))
+  with check (public.ip_is_special() or (public.ip_admin_role() = 'approved' and campuses = array[public.ip_admin_campus()]));
 drop policy if exists ip_positions_staff_read on public.ip_positions;
 create policy ip_positions_staff_read on public.ip_positions for select
   using (public.ip_admin_campus() is not null and (campuses = '{}' or public.ip_admin_campus() = any(campuses)));
--- Position applicants: managed by the student's college admin (or super admin)
+-- Position applicants: every admin of the student's college reads; only pipeline editors change
 drop policy if exists ip_pos_apps_admin on public.ip_position_applications;
 create policy ip_pos_apps_admin on public.ip_position_applications for all
-  using (public.ip_can_manage(public.ip_student_campus(email)))
-  with check (public.ip_can_manage(public.ip_student_campus(email)));
--- College admins list: super admins manage it; a college admin can see their own row
+  using (public.ip_can_edit_pipeline(public.ip_student_campus(email)))
+  with check (public.ip_can_edit_pipeline(public.ip_student_campus(email)));
+drop policy if exists ip_pos_apps_staff_read on public.ip_position_applications;
+create policy ip_pos_apps_staff_read on public.ip_position_applications for select
+  using (public.ip_can_manage(public.ip_student_campus(email)));
+-- Admins list: special admins manage it; every admin can see their own row
 alter table public.ip_campus_admins enable row level security;
 drop policy if exists ip_campus_admins_super on public.ip_campus_admins;
 create policy ip_campus_admins_super on public.ip_campus_admins for all
-  using (public.is_admin()) with check (public.is_admin());
+  using (public.ip_is_special()) with check (public.ip_is_special());
 drop policy if exists ip_campus_admins_self on public.ip_campus_admins;
 create policy ip_campus_admins_self on public.ip_campus_admins for select
   using (lower(email) = public.current_email());
@@ -268,12 +305,7 @@ create policy ip_applications_self_read on public.ip_applications for select usi
 -- Students: read own position applications; apply only while in the pool
 drop policy if exists ip_pos_apps_self_read on public.ip_position_applications;
 create policy ip_pos_apps_self_read on public.ip_position_applications for select using (lower(email) = public.current_email());
-drop policy if exists ip_pos_apps_self_insert on public.ip_position_applications;
-create policy ip_pos_apps_self_insert on public.ip_position_applications for insert with check (
-  lower(email) = public.current_email() and status = 'applied' and public.ip_in_pool(email)
-  and exists (select 1 from public.ip_positions p where p.id = position_id and p.status = 'open'
-              and (p.campuses = '{}' or public.ip_my_campus() = any(p.campuses)))
-);
+-- (Students applying to a drive: ip_pos_apps_self_insert, in "Hiring pipeline" below.)
 
 -- ---------- Apply to a cycle (server-side eligibility check) -------------
 -- Mirrors src/lib/eligibility.ts. Thresholds live here and in
@@ -455,6 +487,363 @@ exception when others then
 end
 $storage$;
 
+-- =====================================================================
+-- Phase 1: placement profile, marks, documents, hiring pipeline,
+-- readiness, skilling assessments, audit log
+-- =====================================================================
+
+-- ---------- Placement profile: personal info --------------------------------
+-- Filled in by the student; an admin can verify and lock it. Only the student
+-- and their college's admins can read it, and it is never in a company export
+-- unless an admin ticks "include personal info" (which is audit-logged).
+create table if not exists public.ip_student_profiles (
+  email text primary key,                       -- lowercased
+  gender text check (gender in ('male','female','other','prefer_not')),
+  dob date,
+  residence text check (residence in ('day_scholar','hostel')),
+  mobile text not null default '',
+  address text not null default '',
+  parent_name text not null default '',
+  parent_mobile text not null default '',
+  linkedin text not null default '',
+  github text not null default '',
+  locked boolean not null default false,        -- verified by an admin; student can't edit
+  verified_by uuid references public.profiles(id) on delete set null,
+  verified_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- Marks: Class 10, Class 12, Sem 1-8 ------------------------------
+-- Class 10/12: % entered by the student with a marksheet, approved by an admin.
+-- Semesters: SGPA imported by admins (status 'approved' straight away).
+create table if not exists public.ip_marks (
+  email text not null,
+  term text not null check (term in ('class10','class12','sem1','sem2','sem3','sem4','sem5','sem6','sem7','sem8')),
+  score numeric,                                -- % for class 10/12, SGPA for semesters
+  board text not null default '',               -- board / institute
+  passing_year int,
+  backlogs int not null default 0,
+  proof_path text not null default '',          -- marksheet in the ip-resumes bucket
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  review_note text not null default '',
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (email, term)
+);
+
+-- ---------- Resume & recognised certificates (admin approval) --------------
+create table if not exists public.ip_documents (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  kind text not null check (kind in ('resume','certificate')),
+  title text not null default '',
+  path text not null,                           -- ip-resumes bucket: <user id>/docs/...
+  issued_on date,
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  review_note text not null default '',
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists ip_documents_email_idx on public.ip_documents (lower(email));
+
+-- ---------- Hiring pipeline: drives, rounds, round results -----------------
+-- A position is a company drive. hiring_status 'closed' = company closed hiring.
+alter table public.ip_positions add column if not exists hiring_status text not null default 'active';
+alter table public.ip_positions drop constraint if exists ip_positions_hiring_status_check;
+alter table public.ip_positions add constraint ip_positions_hiring_status_check check (hiring_status in ('active','closed'));
+alter table public.ip_positions add column if not exists pool_only boolean not null default true;  -- policy §7 default
+alter table public.ip_positions add column if not exists min_cgpa numeric;
+alter table public.ip_positions add column if not exists max_backlogs int;
+alter table public.ip_positions add column if not exists batches text[] not null default '{}';     -- empty = any batch
+alter table public.ip_positions add column if not exists stipend_amount numeric;                    -- ₹ / month, for analytics
+
+create table if not exists public.ip_rounds (
+  id uuid primary key default gen_random_uuid(),
+  position_id uuid not null references public.ip_positions(id) on delete cascade,
+  seq int not null,
+  name text not null default '',
+  kind text not null default 'other' check (kind in ('aptitude','coding','technical','group_discussion','hr','assignment','other')),
+  scheduled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists ip_rounds_position_idx on public.ip_rounds (position_id);
+
+create table if not exists public.ip_round_results (
+  round_id uuid not null references public.ip_rounds(id) on delete cascade,
+  email text not null,
+  result text not null default 'pending' check (result in ('pending','shortlisted','not_shortlisted','absent')),
+  note text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (round_id, email)
+);
+
+-- Can the signed-in user edit this drive (and its rounds)?
+create or replace function public.ip_can_edit_position(p_position uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.ip_is_special()
+      or (public.ip_admin_role() = 'approved' and p.campuses = array[public.ip_admin_campus()])
+    from public.ip_positions p where p.id = p_position), false);
+$$;
+
+-- Has the signed-in student applied to this drive? (keeps closed drives visible to them)
+create or replace function public.ip_applied_to(p_position uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.ip_position_applications
+                 where position_id = p_position and lower(email) = public.current_email());
+$$;
+
+-- Does the signed-in student meet this drive's criteria (CGPA, backlogs, batch)?
+create or replace function public.ip_meets_drive(p_position uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select (p.min_cgpa is null or coalesce(r.cgpa, 0) >= p.min_cgpa)
+       and (p.max_backlogs is null or coalesce(r.backlogs, 0) <= p.max_backlogs)
+       and (p.batches = '{}' or r.batch = any(p.batches))
+    from public.ip_positions p, public.ip_student_records r
+    where p.id = p_position and lower(r.email) = public.current_email()), false);
+$$;
+
+-- Students: apply to an open drive of their college. Pool-only drives need a
+-- pool place (policy §7); other drives need the drive's criteria.
+drop policy if exists ip_pos_apps_self_insert on public.ip_position_applications;
+create policy ip_pos_apps_self_insert on public.ip_position_applications for insert with check (
+  lower(email) = public.current_email() and status = 'applied'
+  and exists (select 1 from public.ip_positions p where p.id = position_id and p.status = 'open'
+              and p.hiring_status = 'active'
+              and (p.campuses = '{}' or public.ip_my_campus() = any(p.campuses))
+              and (public.ip_in_pool(email) or (not p.pool_only and public.ip_meets_drive(p.id))))
+);
+drop policy if exists ip_positions_applied_read on public.ip_positions;
+create policy ip_positions_applied_read on public.ip_positions for select using (public.ip_applied_to(id));
+
+-- ---------- Placement readiness posts ---------------------------------------
+create table if not exists public.ip_readiness_posts (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null default 'announcement' check (kind in ('course','criteria','announcement')),
+  title text not null,
+  body text not null default '',
+  link text not null default '',
+  campuses text[] not null default '{}',        -- empty = every college
+  years int[] not null default '{}',            -- empty = every year
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.ip_my_year() returns int
+language sql stable security definer set search_path = public as $$
+  select year from public.ip_student_records where lower(email) = public.current_email();
+$$;
+
+-- ---------- Placement skilling assessments ----------------------------------
+create table if not exists public.ip_assessments (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default '',            -- Aptitude, DSA, Communication ...
+  max_marks numeric not null default 100,
+  held_on date,
+  campus text not null check (campus in ('Hi-Tech','RGIB','JU')),
+  batch text not null default '',               -- '' = every batch
+  created_at timestamptz not null default now()
+);
+create table if not exists public.ip_assessment_scores (
+  assessment_id uuid not null references public.ip_assessments(id) on delete cascade,
+  email text not null,
+  marks numeric,
+  remarks text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (assessment_id, email)
+);
+
+-- ---------- Row level security for the tables above -------------------------
+alter table public.ip_student_profiles  enable row level security;
+alter table public.ip_marks             enable row level security;
+alter table public.ip_documents         enable row level security;
+alter table public.ip_rounds            enable row level security;
+alter table public.ip_round_results     enable row level security;
+alter table public.ip_readiness_posts   enable row level security;
+alter table public.ip_assessments       enable row level security;
+alter table public.ip_assessment_scores enable row level security;
+
+-- Personal info: student (until locked) + their college's admins
+drop policy if exists ip_sprof_admin on public.ip_student_profiles;
+create policy ip_sprof_admin on public.ip_student_profiles for all
+  using (public.ip_can_manage(public.ip_student_campus(email)))
+  with check (public.ip_can_manage(public.ip_student_campus(email)));
+drop policy if exists ip_sprof_self_read on public.ip_student_profiles;
+create policy ip_sprof_self_read on public.ip_student_profiles for select using (lower(email) = public.current_email());
+drop policy if exists ip_sprof_self_insert on public.ip_student_profiles;
+create policy ip_sprof_self_insert on public.ip_student_profiles for insert with check (
+  lower(email) = public.current_email() and not locked and verified_by is null);
+drop policy if exists ip_sprof_self_update on public.ip_student_profiles;
+create policy ip_sprof_self_update on public.ip_student_profiles for update
+  using (lower(email) = public.current_email() and not locked)
+  with check (lower(email) = public.current_email() and not locked and verified_by is null);
+
+-- Marks: students add/fix their own Class 10/12 until approved; admins everything
+drop policy if exists ip_marks_admin on public.ip_marks;
+create policy ip_marks_admin on public.ip_marks for all
+  using (public.ip_can_manage(public.ip_student_campus(email)))
+  with check (public.ip_can_manage(public.ip_student_campus(email)));
+drop policy if exists ip_marks_self_read on public.ip_marks;
+create policy ip_marks_self_read on public.ip_marks for select using (lower(email) = public.current_email());
+drop policy if exists ip_marks_self_insert on public.ip_marks;
+create policy ip_marks_self_insert on public.ip_marks for insert with check (
+  lower(email) = public.current_email() and term in ('class10','class12') and status = 'pending' and reviewed_by is null);
+drop policy if exists ip_marks_self_update on public.ip_marks;
+create policy ip_marks_self_update on public.ip_marks for update
+  using (lower(email) = public.current_email() and term in ('class10','class12') and status <> 'approved')
+  with check (lower(email) = public.current_email() and term in ('class10','class12') and status = 'pending' and reviewed_by is null);
+
+-- Documents: students upload (pending) and delete their unapproved ones; admins review
+drop policy if exists ip_docs_admin on public.ip_documents;
+create policy ip_docs_admin on public.ip_documents for all
+  using (public.ip_can_manage(public.ip_student_campus(email)))
+  with check (public.ip_can_manage(public.ip_student_campus(email)));
+drop policy if exists ip_docs_self_read on public.ip_documents;
+create policy ip_docs_self_read on public.ip_documents for select using (lower(email) = public.current_email());
+drop policy if exists ip_docs_self_insert on public.ip_documents;
+create policy ip_docs_self_insert on public.ip_documents for insert with check (
+  lower(email) = public.current_email() and status = 'pending' and reviewed_by is null);
+drop policy if exists ip_docs_self_delete on public.ip_documents;
+create policy ip_docs_self_delete on public.ip_documents for delete
+  using (lower(email) = public.current_email() and status <> 'approved');
+
+-- Rounds: anyone who can see the drive reads them; only pipeline editors change them
+drop policy if exists ip_rounds_read on public.ip_rounds;
+create policy ip_rounds_read on public.ip_rounds for select
+  using (exists (select 1 from public.ip_positions p where p.id = position_id));
+drop policy if exists ip_rounds_edit on public.ip_rounds;
+create policy ip_rounds_edit on public.ip_rounds for all
+  using (public.ip_can_edit_position(position_id)) with check (public.ip_can_edit_position(position_id));
+
+-- Round results: student reads own; college admins read; pipeline editors change
+drop policy if exists ip_rres_self_read on public.ip_round_results;
+create policy ip_rres_self_read on public.ip_round_results for select using (lower(email) = public.current_email());
+drop policy if exists ip_rres_staff_read on public.ip_round_results;
+create policy ip_rres_staff_read on public.ip_round_results for select
+  using (public.ip_can_manage(public.ip_student_campus(email)));
+drop policy if exists ip_rres_edit on public.ip_round_results;
+create policy ip_rres_edit on public.ip_round_results for all
+  using (public.ip_can_edit_pipeline(public.ip_student_campus(email)))
+  with check (public.ip_can_edit_pipeline(public.ip_student_campus(email)));
+
+-- Readiness: any admin posts for their college; students read posts for their college + year
+drop policy if exists ip_ready_admin on public.ip_readiness_posts;
+create policy ip_ready_admin on public.ip_readiness_posts for all
+  using (public.ip_is_special() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]))
+  with check (public.ip_is_special() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]));
+drop policy if exists ip_ready_read on public.ip_readiness_posts;
+create policy ip_ready_read on public.ip_readiness_posts for select using (
+  auth.uid() is not null
+  and (campuses = '{}' or public.ip_my_campus() = any(campuses) or public.ip_admin_campus() = any(campuses))
+  and (years = '{}' or public.ip_my_year() = any(years) or public.ip_is_staff()));
+
+-- Assessments: college admins manage their college; students read their college's and own scores
+drop policy if exists ip_assess_admin on public.ip_assessments;
+create policy ip_assess_admin on public.ip_assessments for all
+  using (public.ip_can_manage(campus)) with check (public.ip_can_manage(campus));
+drop policy if exists ip_assess_read on public.ip_assessments;
+create policy ip_assess_read on public.ip_assessments for select using (campus = public.ip_my_campus());
+drop policy if exists ip_ascore_admin on public.ip_assessment_scores;
+create policy ip_ascore_admin on public.ip_assessment_scores for all
+  using (public.ip_can_manage((select a.campus from public.ip_assessments a where a.id = assessment_id)))
+  with check (public.ip_can_manage((select a.campus from public.ip_assessments a where a.id = assessment_id)));
+drop policy if exists ip_ascore_self_read on public.ip_assessment_scores;
+create policy ip_ascore_self_read on public.ip_assessment_scores for select using (lower(email) = public.current_email());
+
+-- ---------- Audit log -------------------------------------------------------
+-- Every admin change to the pipeline and to approvals is recorded here by a
+-- trigger. Nobody can edit or delete rows (no write policies); special admins
+-- see every college, other admins see their own college.
+create table if not exists public.ip_audit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor_email text,
+  action text not null,                         -- insert / update / delete / export
+  entity text not null,                         -- table name without ip_
+  entity_id text,
+  campus text,
+  student_email text,
+  changes jsonb not null default '{}'::jsonb    -- update: {field: {from, to}}; insert/delete: the row
+);
+create index if not exists ip_audit_at_idx on public.ip_audit_log (at desc);
+alter table public.ip_audit_log enable row level security;
+drop policy if exists ip_audit_read on public.ip_audit_log;
+create policy ip_audit_read on public.ip_audit_log for select
+  using (public.ip_is_special() or (campus is not null and campus = public.ip_admin_campus()));
+
+create or replace function public.ip_audit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  o jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+  n jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+  r jsonb := coalesce(n, o);
+  diff jsonb;
+  stu text := r->>'email';
+  cmp text;
+  ent text := substr(tg_table_name, 4);
+begin
+  -- Only admin actions are audited (students editing their own rows are not)
+  if not public.ip_is_staff() then return null; end if;
+
+  if tg_op = 'UPDATE' then
+    select coalesce(jsonb_object_agg(k.key, jsonb_build_object('from', o->k.key, 'to', k.value)), '{}'::jsonb)
+      into diff
+      from jsonb_each(n) k
+      where k.key not in ('updated_at') and (o->k.key) is distinct from k.value;
+    if diff = '{}'::jsonb then return null; end if;
+  else
+    diff := r;
+  end if;
+
+  if ent = 'campus_admins' then
+    stu := null;                                -- the email is an admin's, not a student's
+    cmp := r->>'campus';
+  elsif stu is not null then
+    cmp := public.ip_student_campus(stu);
+  elsif r ? 'campus' then
+    cmp := r->>'campus';
+  elsif r ? 'campuses' then
+    cmp := nullif(array_to_string(array(select jsonb_array_elements_text(r->'campuses')), ','), '');
+  elsif r ? 'position_id' then
+    select nullif(array_to_string(p.campuses, ','), '') into cmp from public.ip_positions p where p.id = (r->>'position_id')::uuid;
+  elsif r ? 'cycle_id' then
+    select c.campus into cmp from public.ip_cycles c where c.id = (r->>'cycle_id')::uuid;
+  end if;
+  -- Round results carry the student; drives open to several colleges are visible to special admins only
+  insert into public.ip_audit_log (actor_email, action, entity, entity_id, campus, student_email, changes)
+  values (public.current_email(), lower(tg_op), ent,
+          coalesce(r->>'id', r->>'round_id', r->>'assessment_id', r->>'email'), cmp, stu, diff);
+  return null;
+end; $$;
+
+do $audit$
+declare t text;
+begin
+  foreach t in array array['ip_positions','ip_rounds','ip_round_results','ip_position_applications',
+                           'ip_applications','ip_exceptions','ip_documents','ip_marks',
+                           'ip_student_profiles','ip_campus_admins','ip_assessment_scores'] loop
+    execute format('drop trigger if exists ip_audit_trg on public.%I', t);
+    execute format('create trigger ip_audit_trg after insert or update or delete on public.%I
+                    for each row execute function public.ip_audit()', t);
+  end loop;
+end
+$audit$;
+
+-- Exports are logged too, noting whether personal info was included
+create or replace function public.ip_log_export(p_entity text, p_entity_id text, p_summary text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.ip_is_staff() then raise exception 'Not allowed'; end if;
+  insert into public.ip_audit_log (actor_email, action, entity, entity_id, campus, changes)
+  values (public.current_email(), 'export', p_entity, p_entity_id,
+          coalesce(public.ip_admin_campus(), (select nullif(array_to_string(p.campuses, ','), '')
+                                               from public.ip_positions p where p.id::text = p_entity_id)),
+          jsonb_build_object('summary', p_summary));
+end; $$;
+
 -- ---------- API access ------------------------------------------------------
 -- Newer Supabase projects don't expose new tables to the Data API
 -- automatically. Grant the signed-in role explicitly (RLS above still decides
@@ -463,16 +852,21 @@ grant usage on schema public to authenticated;
 grant select, insert, update, delete on
   public.ip_student_records, public.ip_exceptions, public.ip_cycles,
   public.ip_applications, public.ip_positions, public.ip_position_applications,
-  public.ip_campus_admins
+  public.ip_campus_admins,
+  public.ip_student_profiles, public.ip_marks, public.ip_documents,
+  public.ip_rounds, public.ip_round_results, public.ip_readiness_posts,
+  public.ip_assessments, public.ip_assessment_scores
   to authenticated;
+grant select on public.ip_audit_log to authenticated;   -- written only by triggers / ip_log_export
 grant execute on function
   public.ip_in_pool(text), public.ip_whoami(), public.ip_my_campus(),
-  public.ip_list_projects(), public.ip_push_assignments(uuid), public.ip_pull_scores(uuid)
+  public.ip_list_projects(), public.ip_push_assignments(uuid), public.ip_pull_scores(uuid),
+  public.ip_log_export(text, text, text), public.ip_meets_drive(uuid)
   to authenticated;
 notify pgrst, 'reload schema';
 
 -- ---------- Check ----------------------------------------------------------
--- The result grid should list 7 tables, 12 functions and the bucket.
+-- The result grid should list 16 tables, the ip_ functions and the bucket.
 select 'table' as kind, table_name as name from information_schema.tables
   where table_schema = 'public' and table_name like 'ip\_%'
 union all

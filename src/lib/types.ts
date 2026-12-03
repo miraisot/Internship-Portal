@@ -20,6 +20,9 @@ export interface StudentRecord {
   last_cheating_date: string | null
   last_disciplinary_date: string | null
   campus: Campus | null
+  batch?: string | null
+  branch?: string | null
+  semester?: number | null
   imported_at?: string
 }
 
@@ -101,13 +104,23 @@ export interface Position {
   apply_by: string | null
   status: 'open' | 'closed'
   campuses: Campus[]          // empty = open to every college
+  hiring_status: 'active' | 'closed'   // closed = company closed hiring
+  pool_only: boolean
+  min_cgpa: number | null
+  max_backlogs: number | null
+  batches: string[]           // empty = any batch
+  stipend_amount: number | null
   created_at: string
 }
 
-export interface CampusAdmin { email: string; campus: Campus; created_at: string }
+export type AdminRole = 'special' | 'approved' | 'college'
+export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
+  special: 'Special admin', approved: 'Approved admin', college: 'College admin',
+}
+export interface CampusAdmin { email: string; campus: Campus | null; role: AdminRole; created_at: string }
 
-/** Who the signed-in user is in the portal (from ip_whoami()). */
-export interface Staff { super: boolean; admin_campus: Campus | null; campus: Campus | null }
+/** Who the signed-in user is in the portal (from ip_whoami()). super = special admin. */
+export interface Staff { super: boolean; role: AdminRole | null; admin_campus: Campus | null; campus: Campus | null }
 
 export interface PositionApplication {
   id: string
@@ -119,3 +132,93 @@ export interface PositionApplication {
 
 /** Web-Evaluator project row (only what the portal needs). */
 export interface WebEvalProject { id: string; title: string; project_type: string }
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected'
+
+export interface StudentProfile {
+  email: string
+  gender: 'male' | 'female' | 'other' | 'prefer_not' | null
+  dob: string | null
+  residence: 'day_scholar' | 'hostel' | null
+  mobile: string
+  address: string
+  parent_name: string
+  parent_mobile: string
+  linkedin: string
+  github: string
+  locked: boolean
+  verified_at: string | null
+  updated_at?: string
+}
+export const GENDER_LABELS = { male: 'Male', female: 'Female', other: 'Other', prefer_not: 'Prefer not to say' } as const
+export const RESIDENCE_LABELS = { day_scholar: 'Day scholar', hostel: 'Hostel' } as const
+
+export const TERMS = ['class10', 'class12', 'sem1', 'sem2', 'sem3', 'sem4', 'sem5', 'sem6', 'sem7', 'sem8'] as const
+export type Term = typeof TERMS[number]
+export const termLabel = (t: Term) => (t === 'class10' ? 'Class 10' : t === 'class12' ? 'Class 12' : `Semester ${t.slice(3)}`)
+export const isSchoolTerm = (t: Term) => t === 'class10' || t === 'class12'
+
+export interface Marks {
+  email: string
+  term: Term
+  score: number | null        // % for Class 10/12, SGPA for semesters
+  board: string
+  passing_year: number | null
+  backlogs: number
+  proof_path: string
+  status: ReviewStatus
+  review_note: string
+  updated_at?: string
+}
+
+export interface StudentDocument {
+  id: string
+  email: string
+  kind: 'resume' | 'certificate'
+  title: string
+  path: string
+  issued_on: string | null
+  status: ReviewStatus
+  review_note: string
+  created_at: string
+}
+
+export type RoundKind = 'aptitude' | 'coding' | 'technical' | 'group_discussion' | 'hr' | 'assignment' | 'other'
+export const ROUND_KIND_LABELS: Record<RoundKind, string> = {
+  aptitude: 'Aptitude', coding: 'Coding', technical: 'Technical interview', group_discussion: 'Group discussion',
+  hr: 'HR interview', assignment: 'Assignment', other: 'Other',
+}
+export interface Round { id: string; position_id: string; seq: number; name: string; kind: RoundKind; scheduled_at: string | null }
+
+export type RoundResultValue = 'pending' | 'shortlisted' | 'not_shortlisted' | 'absent'
+export const ROUND_RESULT_LABELS: Record<RoundResultValue, string> = {
+  pending: 'Awaiting result', shortlisted: 'Shortlisted', not_shortlisted: 'Not shortlisted', absent: 'Absent',
+}
+export interface RoundResult { round_id: string; email: string; result: RoundResultValue; note: string }
+
+export interface ReadinessPost {
+  id: string
+  kind: 'course' | 'criteria' | 'announcement'
+  title: string
+  body: string
+  link: string
+  campuses: Campus[]
+  years: number[]
+  created_at: string
+}
+export const READINESS_LABELS = { course: 'Course', criteria: 'Eligibility criteria', announcement: 'Announcement' } as const
+
+export interface Assessment { id: string; name: string; category: string; max_marks: number; held_on: string | null; campus: Campus; batch: string; created_at: string }
+export interface AssessmentScore { assessment_id: string; email: string; marks: number | null; remarks: string }
+
+export interface AuditEntry {
+  id: number
+  at: string
+  actor_email: string | null
+  action: 'insert' | 'update' | 'delete' | 'export'
+  entity: string
+  entity_id: string | null
+  campus: string | null
+  student_email: string | null
+  changes: Record<string, unknown>
+}
