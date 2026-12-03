@@ -79,9 +79,9 @@ begin
   insert into public.ip_positions (company, company_id, role, description, location, stipend, status)
     values ('Tessellate Systems (sample)', c, 'Agentic AI Intern', 'LangGraph, Python, 6 months.', 'Remote', '₹30,000/month', 'closed')
     returning id into p;
-  insert into public.ip_position_applications (position_id, email, status) values
-    (p, 'student4.sample@example.com', 'accepted'),
-    (p, 'student5.sample@example.com', 'rejected');
+  insert into public.ip_position_applications (position_id, email, status, created_at, status_changed_at) values
+    (p, 'student4.sample@example.com', 'accepted', d - interval '50 days', d - interval '30 days'),
+    (p, 'student5.sample@example.com', 'rejected', d - interval '50 days', d - interval '35 days');
 
   -- 6. Pixelforge Games: hiring, JD expected SOON
   insert into public.ip_companies (name, website, industry, location)

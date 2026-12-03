@@ -144,9 +144,22 @@ language sql stable security definer set search_path = public as $$
   select public.is_admin() or (p_campus is not null and p_campus = public.ip_admin_campus());
 $$;
 
+-- Placement coordinators run company outreach and placements for every
+-- college: companies, contacts, calls, positions and applicants. They do not
+-- manage student records, exceptions or selection cycles.
+create table if not exists public.ip_coordinators (
+  email text primary key,                       -- lowercased; can be added before they sign up
+  added_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create or replace function public.ip_is_coordinator() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.ip_coordinators where lower(email) = public.current_email());
+$$;
+
 create or replace function public.ip_is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_admin() or public.ip_admin_campus() is not null;
+  select public.is_admin() or public.ip_admin_campus() is not null or public.ip_is_coordinator();
 $$;
 
 -- A student's college: import sheet, else Web-Evaluator profile, else roster
@@ -167,7 +180,7 @@ $$;
 create or replace function public.ip_whoami() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('super', public.is_admin(), 'admin_campus', public.ip_admin_campus(),
-                           'campus', public.ip_my_campus());
+                           'coordinator', public.ip_is_coordinator(), 'campus', public.ip_my_campus());
 $$;
 
 -- ---------- Helper: is this student currently in the pool? ---------------
@@ -189,6 +202,18 @@ begin
   end if;
   return new;
 end; $$;
+-- When an applicant's status last changed (used for "placed per month").
+alter table public.ip_position_applications add column if not exists status_changed_at timestamptz not null default now();
+create or replace function public.ip_pos_app_stamp() returns trigger
+language plpgsql as $$
+begin
+  if new.status is distinct from old.status then new.status_changed_at := now(); end if;
+  return new;
+end $$;
+drop trigger if exists ip_pos_app_stamp on public.ip_position_applications;
+create trigger ip_pos_app_stamp before update on public.ip_position_applications
+  for each row execute function public.ip_pos_app_stamp();
+
 drop trigger if exists ip_offer_accepted on public.ip_position_applications;
 create trigger ip_offer_accepted after update on public.ip_position_applications
   for each row execute function public.ip_on_offer_accepted();
@@ -220,16 +245,30 @@ create policy ip_applications_admin on public.ip_applications for all
 -- Positions: super admins any; a college admin only positions open to just their college
 drop policy if exists ip_positions_admin on public.ip_positions;
 create policy ip_positions_admin on public.ip_positions for all
-  using (public.is_admin() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]))
-  with check (public.is_admin() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]));
+  using (public.is_admin() or public.ip_is_coordinator()
+         or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]))
+  with check (public.is_admin() or public.ip_is_coordinator()
+         or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]));
 drop policy if exists ip_positions_staff_read on public.ip_positions;
 create policy ip_positions_staff_read on public.ip_positions for select
   using (public.ip_admin_campus() is not null and (campuses = '{}' or public.ip_admin_campus() = any(campuses)));
 -- Position applicants: managed by the student's college admin (or super admin)
 drop policy if exists ip_pos_apps_admin on public.ip_position_applications;
 create policy ip_pos_apps_admin on public.ip_position_applications for all
-  using (public.ip_can_manage(public.ip_student_campus(email)))
-  with check (public.ip_can_manage(public.ip_student_campus(email)));
+  using (public.ip_is_coordinator() or public.ip_can_manage(public.ip_student_campus(email)))
+  with check (public.ip_is_coordinator() or public.ip_can_manage(public.ip_student_campus(email)));
+-- Coordinators see who is in the talent pool (to match students to JDs), all colleges, read-only.
+drop policy if exists ip_applications_coordinator on public.ip_applications;
+create policy ip_applications_coordinator on public.ip_applications for select
+  using (public.ip_is_coordinator() and stage in ('pool','placed'));
+-- Coordinators list: super admins manage it; a coordinator can see their own row
+alter table public.ip_coordinators enable row level security;
+drop policy if exists ip_coordinators_super on public.ip_coordinators;
+create policy ip_coordinators_super on public.ip_coordinators for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists ip_coordinators_self on public.ip_coordinators;
+create policy ip_coordinators_self on public.ip_coordinators for select
+  using (lower(email) = public.current_email());
 -- College admins list: super admins manage it; a college admin can see their own row
 alter table public.ip_campus_admins enable row level security;
 drop policy if exists ip_campus_admins_super on public.ip_campus_admins;
@@ -567,7 +606,7 @@ grant select, insert, update, delete on
   public.ip_student_records, public.ip_exceptions, public.ip_cycles,
   public.ip_applications, public.ip_positions, public.ip_position_applications,
   public.ip_campus_admins, public.ip_companies, public.ip_company_contacts,
-  public.ip_company_activities
+  public.ip_company_activities, public.ip_coordinators
   to authenticated;
 grant execute on function
   public.ip_in_pool(text), public.ip_whoami(), public.ip_my_campus(),
@@ -576,7 +615,7 @@ grant execute on function
 notify pgrst, 'reload schema';
 
 -- ---------- Check ----------------------------------------------------------
--- The result grid should list 10 tables, 13 functions and the bucket.
+-- The result grid should list 11 tables, 15 functions and the bucket.
 select 'table' as kind, table_name as name from information_schema.tables
   where table_schema = 'public' and table_name like 'ip\_%'
 union all

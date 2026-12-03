@@ -81,7 +81,7 @@ export default function AdminPositions() {
         <div><button className="btn">Post</button></div>
       </form>
 
-      {staff.super && <div className="flex justify-end"><CampusFilter value={view} onChange={setView} /></div>}
+      {!fixedCampus && <div className="flex justify-end"><CampusFilter value={view} onChange={setView} /></div>}
       {positions.filter(p => !view || !p.campuses.length || p.campuses.includes(view)).map(p => {
         const list = apps.filter(a => a.position_id === p.id)
         return (

@@ -109,13 +109,14 @@ export interface Position {
 export interface CampusAdmin { email: string; campus: Campus; created_at: string }
 
 /** Who the signed-in user is in the portal (from ip_whoami()). */
-export interface Staff { super: boolean; admin_campus: Campus | null; campus: Campus | null }
+export interface Staff { super: boolean; admin_campus: Campus | null; coordinator: boolean; campus: Campus | null }
 
 export interface PositionApplication {
   id: string
   position_id: string
   email: string
   status: 'applied' | 'shortlisted' | 'offered' | 'accepted' | 'rejected' | 'withdrawn'
+  status_changed_at?: string
   created_at: string
 }
 
@@ -162,3 +163,5 @@ export interface CompanyActivity {
   created_by: string
   created_at: string
 }
+
+export interface Coordinator { email: string; created_at: string }

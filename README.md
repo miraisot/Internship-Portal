@@ -38,6 +38,15 @@ Both apps use **the same Supabase project**:
   pulling scores go through checked database functions (`ip_list_projects`,
   `ip_push_assignments`, `ip_pull_scores`), still insert-only for Web-Evaluator.
 
+## Roles
+| Role | Who | Sees |
+|---|---|---|
+| Super admin | Web-Evaluator admins (`profiles.role = 'admin'`) | Everything, all colleges; manages the Team page |
+| College admin | Added on Team | Their college's students, exceptions, cycles, applicants, positions + Companies |
+| Placement coordinator | Added on Team | Dashboard, Companies & calls, Positions and applicants for **all** colleges; who is in the talent pool (read-only). Not student records, exceptions or cycles. |
+
+The admin area opens on the **Dashboard**. It shows placement analytics (companies, open positions, talent pool, applicants, shortlisted, offers, placed, success rate = placed ÷ students who applied), follow-up tasks, recent calls, companies by stage, applications by status, placements and interactions per month, placed students, and a CSV report.
+
 ## Company outreach (Companies tab)
 A shared pipeline for the placement team, open to every staff member. College admins see all companies too.
 - **Company stages:** Not contacted → No response / Call back later / Not hiring now → Hiring (JD awaited) → JD received → Profiles shared → Interviews on → Hired from us, or Closed.

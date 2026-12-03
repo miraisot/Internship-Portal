@@ -12,16 +12,18 @@ import AdminExceptions from './pages/admin/Exceptions'
 import AdminCycles from './pages/admin/Cycles'
 import AdminCycle from './pages/admin/Cycle'
 import AdminPositions from './pages/admin/Positions'
-import CollegeAdmins from './pages/admin/CollegeAdmins'
+import Team from './pages/admin/Team'
+import Dashboard from './pages/admin/Dashboard'
 import AdminCompanies from './pages/admin/Companies'
 import AdminCompany from './pages/admin/Company'
 
-function Protected({ children, admin, superOnly }: { children: JSX.Element; admin?: boolean; superOnly?: boolean }) {
-  const { session, staff, isStaff, loading } = useAuth()
+function Protected({ children, admin, superOnly, select }: { children: JSX.Element; admin?: boolean; superOnly?: boolean; select?: boolean }) {
+  const { session, staff, isStaff, canSelect, loading } = useAuth()
   if (loading) return <div className="p-8 text-vs-mute">Loading…</div>
   if (!session) return <Navigate to="/login" replace />
   if (admin && !isStaff) return <Navigate to="/" replace />
   if (superOnly && !staff.super) return <Navigate to="/admin" replace />
+  if (select && !canSelect) return <Navigate to="/admin" replace />
   return children
 }
 
@@ -49,15 +51,17 @@ export default function App() {
           <Route path="/exceptions" element={<Exceptions />} />
         </Route>
         <Route path="/admin" element={<Protected admin><Shell admin /></Protected>}>
-          <Route index element={<Navigate to="cycles" replace />} />
-          <Route path="students" element={<AdminStudents />} />
-          <Route path="exceptions" element={<AdminExceptions />} />
-          <Route path="cycles" element={<AdminCycles />} />
-          <Route path="cycles/:id" element={<AdminCycle />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="students" element={<Protected select><AdminStudents /></Protected>} />
+          <Route path="exceptions" element={<Protected select><AdminExceptions /></Protected>} />
+          <Route path="cycles" element={<Protected select><AdminCycles /></Protected>} />
+          <Route path="cycles/:id" element={<Protected select><AdminCycle /></Protected>} />
           <Route path="positions" element={<AdminPositions />} />
           <Route path="companies" element={<AdminCompanies />} />
           <Route path="companies/:id" element={<AdminCompany />} />
-          <Route path="college-admins" element={<Protected superOnly><CollegeAdmins /></Protected>} />
+          <Route path="team" element={<Protected superOnly><Team /></Protected>} />
+          <Route path="college-admins" element={<Navigate to="/admin/team" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

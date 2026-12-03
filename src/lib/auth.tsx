@@ -6,15 +6,18 @@ import type { Profile, Staff } from './types'
 interface AuthCtx {
   session: Session | null
   profile: Profile | null
-  /** super = Web-Evaluator admin (all colleges); admin_campus = college admin; campus = own college as a student */
+  /** super = Web-Evaluator admin (all colleges); admin_campus = college admin;
+   *  coordinator = placement coordinator (companies + placements, all colleges); campus = own college as a student */
   staff: Staff
   isStaff: boolean
+  /** Can run selection (students, exceptions, cycles): super admins and college admins */
+  canSelect: boolean
   loading: boolean
   signOut: () => Promise<void>
 }
 
-const NO_STAFF: Staff = { super: false, admin_campus: null, campus: null }
-const Ctx = createContext<AuthCtx>({ session: null, profile: null, staff: NO_STAFF, isStaff: false, loading: true, signOut: async () => {} })
+const NO_STAFF: Staff = { super: false, admin_campus: null, coordinator: false, campus: null }
+const Ctx = createContext<AuthCtx>({ session: null, profile: null, staff: NO_STAFF, isStaff: false, canSelect: false, loading: true, signOut: async () => {} })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -44,16 +47,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ]).then(([p, w]) => {
       const prof = p.data as Profile | null
       setProfile(prof)
-      // If ip_whoami isn't deployed yet, fall back to the Web-Evaluator admin flag.
-      setStaff((w.data as Staff | null) ?? { ...NO_STAFF, super: prof?.role === 'admin' })
+      // Web-Evaluator admins are always super admins, even if ip_whoami is
+      // missing or an older version is deployed.
+      const w0 = (w.data ?? {}) as Partial<Staff>
+      setStaff({ ...NO_STAFF, ...w0, super: !!w0.super || prof?.role === 'admin', coordinator: !!w0.coordinator })
       setLoading(false)
     })
   }, [session])
 
   async function signOut() { await supabase.auth.signOut() }
 
-  const isStaff = staff.super || !!staff.admin_campus
-  return <Ctx.Provider value={{ session, profile, staff, isStaff, loading, signOut }}>{children}</Ctx.Provider>
+  const canSelect = staff.super || !!staff.admin_campus
+  const isStaff = canSelect || staff.coordinator
+  return <Ctx.Provider value={{ session, profile, staff, isStaff, canSelect, loading, signOut }}>{children}</Ctx.Provider>
 }
 
 export const useAuth = () => useContext(Ctx)

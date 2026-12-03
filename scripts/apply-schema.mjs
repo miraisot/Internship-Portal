@@ -67,4 +67,4 @@ const { rows } = await client.query(`
   union all select 'campus column', count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ip_cycles' and column_name = 'campus'`)
 await client.end()
 for (const r of rows) console.log(`  ${r.kind}: ${r.n}`)
-console.log('\nExpected: table 10, function 13, company_id column 1, campus column 1.')
+console.log('\nExpected: table 11, function 15, company_id column 1, campus column 1.')
