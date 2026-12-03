@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.DS_Store
+# Student data exports
+*.xlsx
+!templates/*.xlsx
