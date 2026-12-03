@@ -13,6 +13,8 @@ import AdminCycles from './pages/admin/Cycles'
 import AdminCycle from './pages/admin/Cycle'
 import AdminPositions from './pages/admin/Positions'
 import CollegeAdmins from './pages/admin/CollegeAdmins'
+import AdminCompanies from './pages/admin/Companies'
+import AdminCompany from './pages/admin/Company'
 
 function Protected({ children, admin, superOnly }: { children: JSX.Element; admin?: boolean; superOnly?: boolean }) {
   const { session, staff, isStaff, loading } = useAuth()
@@ -53,6 +55,8 @@ export default function App() {
           <Route path="cycles" element={<AdminCycles />} />
           <Route path="cycles/:id" element={<AdminCycle />} />
           <Route path="positions" element={<AdminPositions />} />
+          <Route path="companies" element={<AdminCompanies />} />
+          <Route path="companies/:id" element={<AdminCompany />} />
           <Route path="college-admins" element={<Protected superOnly><CollegeAdmins /></Protected>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

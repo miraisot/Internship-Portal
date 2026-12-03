@@ -1,14 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { fmtDate } from '../../lib/useStudentData'
-import { CAMPUSES, type Campus, type Position, type PositionApplication } from '../../lib/types'
+import { CAMPUSES, type Campus, type Company, type Position, type PositionApplication } from '../../lib/types'
 import { useAuth } from '../../lib/auth'
 import CampusFilter from '../../components/CampusFilter'
 
 const campusLabel = (c: Campus[]) => (c.length ? c.join(', ') : 'All colleges')
 
 const STATUSES: PositionApplication['status'][] = ['applied', 'shortlisted', 'offered', 'accepted', 'rejected', 'withdrawn']
-const blank = { company: '', role: '', description: '', location: '', stipend: '', apply_by: '' }
+const blank = { company_id: '', company: '', role: '', description: '', location: '', stipend: '', apply_by: '' }
 
 export default function AdminPositions() {
   const { staff } = useAuth()
@@ -17,21 +18,24 @@ export default function AdminPositions() {
   const [view, setView] = useState<Campus | ''>('')
   const [positions, setPositions] = useState<Position[]>([])
   const [apps, setApps] = useState<PositionApplication[]>([])
+  const [companies, setCompanies] = useState<Pick<Company, 'id' | 'name'>[]>([])
   const [form, setForm] = useState(blank)
   const [err, setErr] = useState<string | null>(null)
 
   async function load() {
-    const [p, a] = await Promise.all([
+    const [p, a, c] = await Promise.all([
       supabase.from('ip_positions').select('*').order('created_at', { ascending: false }),
       supabase.from('ip_position_applications').select('*').order('created_at'),
+      supabase.from('ip_companies').select('id, name').order('name'),
     ])
+    setCompanies((c.data as typeof companies) ?? [])
     setPositions((p.data as Position[]) ?? []); setApps((a.data as PositionApplication[]) ?? [])
   }
   useEffect(() => { load() }, [])
 
   async function create(e: FormEvent) {
     e.preventDefault(); setErr(null)
-    const { error } = await supabase.from('ip_positions').insert({ ...form, apply_by: form.apply_by || null, campuses: fixedCampus ? [fixedCampus] : campuses })
+    const { error } = await supabase.from('ip_positions').insert({ ...form, company_id: form.company_id || null, apply_by: form.apply_by || null, campuses: fixedCampus ? [fixedCampus] : campuses })
     if (error) return setErr(error.message)
     setForm(blank); load()
   }
@@ -48,7 +52,15 @@ export default function AdminPositions() {
     <div className="space-y-6">
       <form onSubmit={create} className="card grid sm:grid-cols-3 gap-3">
         <h1 className="text-lg font-semibold sm:col-span-3">Post a position</h1>
-        <div><label className="label">Company</label><input className="input" value={form.company} onChange={set('company')} required /></div>
+        <div><label className="label">Company</label>
+          {companies.length > 0 && (
+            <select className="input mb-1" value={form.company_id}
+              onChange={e => setForm({ ...form, company_id: e.target.value, company: companies.find(c => c.id === e.target.value)?.name ?? form.company })}>
+              <option value="">— not in the pipeline —</option>
+              {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>)}
+          {!form.company_id && <input className="input" placeholder="Company name" value={form.company} onChange={set('company')} required />}
+        </div>
         <div><label className="label">Role</label><input className="input" value={form.role} onChange={set('role')} required /></div>
         <div><label className="label">Apply by</label><input className="input" type="date" value={form.apply_by} onChange={set('apply_by')} /></div>
         <div><label className="label">Location</label><input className="input" value={form.location} onChange={set('location')} /></div>
@@ -75,7 +87,8 @@ export default function AdminPositions() {
         return (
           <section key={p.id} className="card space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold">{p.role} · {p.company}</h2>
+              <h2 className="font-semibold">{p.role} · {p.company_id
+                ? <Link className="underline" to={`/admin/companies/${p.company_id}`}>{p.company}</Link> : p.company}</h2>
               <span className={p.status === 'open' ? 'pill-ok' : 'pill-mute'}>{p.status}</span>
               <span className="pill-info">{campusLabel(p.campuses)}</span>
               <span className="text-xs text-vs-mute">{p.apply_by ? `apply by ${fmtDate(p.apply_by)}` : ''}</span>

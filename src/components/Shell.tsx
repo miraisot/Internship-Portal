@@ -18,6 +18,7 @@ export default function Shell({ admin }: { admin?: boolean }) {
             <NavLink to="/admin/cycles" className={link}>Cycles</NavLink>
             <NavLink to="/admin/students" className={link}>Students</NavLink>
             <NavLink to="/admin/exceptions" className={link}>Exceptions</NavLink>
+            <NavLink to="/admin/companies" className={link}>Companies</NavLink>
             <NavLink to="/admin/positions" className={link}>Positions</NavLink>
             {staff.super && <NavLink to="/admin/college-admins" className={link}>College admins</NavLink>}
           </>) : (<>

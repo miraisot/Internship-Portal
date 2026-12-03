@@ -54,7 +54,8 @@ try {
 const { rows } = await client.query(`
   select 'table' as kind, count(*)::int as n from information_schema.tables where table_schema = 'public' and table_name like 'ip\\_%'
   union all select 'function', count(*)::int from information_schema.routines where routine_schema = 'public' and routine_name like 'ip\\_%'
+  union all select 'company_id column', count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ip_positions' and column_name = 'company_id'
   union all select 'campus column', count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ip_cycles' and column_name = 'campus'`)
 await client.end()
 for (const r of rows) console.log(`  ${r.kind}: ${r.n}`)
-console.log('\nExpected: table 7, function 12, campus column 1.')
+console.log('\nExpected: table 10, function 13, company_id column 1, campus column 1.')

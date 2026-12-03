@@ -1,3 +1,4 @@
+import type { CompanyStage } from './crm'
 export const CAMPUSES = ['Hi-Tech', 'RGIB', 'JU'] as const
 export type Campus = typeof CAMPUSES[number]
 
@@ -101,6 +102,7 @@ export interface Position {
   apply_by: string | null
   status: 'open' | 'closed'
   campuses: Campus[]          // empty = open to every college
+  company_id: string | null   // company in the outreach pipeline, if linked
   created_at: string
 }
 
@@ -119,3 +121,44 @@ export interface PositionApplication {
 
 /** Web-Evaluator project row (only what the portal needs). */
 export interface WebEvalProject { id: string; title: string; project_type: string }
+
+export interface Company {
+  id: string
+  name: string
+  website: string
+  industry: string
+  location: string
+  stage: CompanyStage
+  next_follow_up: string | null
+  owner_email: string
+  notes: string
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+export type Warmth = 'warm' | 'cold' | 'unknown'
+export interface CompanyContact {
+  id: string
+  company_id: string
+  name: string
+  title: string
+  email: string
+  phone: string
+  linkedin: string
+  warmth: Warmth
+  notes: string
+  created_at: string
+}
+export type ActivityKind = 'call' | 'email' | 'meeting' | 'linkedin' | 'note' | 'feedback'
+export interface CompanyActivity {
+  id: string
+  company_id: string
+  contact_id: string | null
+  kind: ActivityKind
+  outcome: CompanyStage | null
+  note: string
+  rating: number | null
+  follow_up_on: string | null
+  created_by: string
+  created_at: string
+}

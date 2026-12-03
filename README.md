@@ -38,6 +38,14 @@ Both apps use **the same Supabase project**:
   pulling scores go through checked database functions (`ip_list_projects`,
   `ip_push_assignments`, `ip_pull_scores`), still insert-only for Web-Evaluator.
 
+## Company outreach (Companies tab)
+A shared pipeline for the placement team, open to every staff member. College admins see all companies too.
+- **Company stages:** Not contacted → No response / Call back later / Not hiring now → Hiring (JD awaited) → JD received → Profiles shared → Interviews on → Hired from us, or Closed.
+- **Contacts:** each company can have several, marked warm, cold or unknown.
+- **Log an interaction** (call, email, meeting, LinkedIn, note or feedback). Choosing an outcome moves the company to that stage and pre-fills the next follow-up. The defaults are in `src/lib/crm.ts`: no response gets 3 days, call back later 1 month, not hiring 3 months. Change the date if the company gave one.
+- **Follow-ups due** at the top lists every company whose follow-up is today or overdue.
+- **Adding a JD** on a company creates a position linked to it. The company page then counts applied, shortlisted, offered and accepted students per JD. Feedback entries carry a 1–5 rating, and the page shows the average.
+
 ## Setup
 
 1. In the Supabase SQL editor of the Web-Evaluator project, run `supabase/schema.sql`

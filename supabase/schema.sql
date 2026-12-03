@@ -455,6 +455,109 @@ exception when others then
 end
 $storage$;
 
+-- ---------- Company outreach pipeline (CRM) ------------------------------
+-- The placement team reaches out to companies, often several contacts (POCs)
+-- per company. Each call/email/meeting is logged as an activity; logging an
+-- outcome moves the company to that stage and sets the next follow-up date.
+-- Companies are shared across colleges: every staff member sees all of them.
+-- Stages (keep in sync with src/lib/crm.ts):
+--   new, no_response, call_back, not_hiring, hiring, jd_received,
+--   profiles_shared, interviewing, hired, closed
+create table if not exists public.ip_companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  website text not null default '',
+  industry text not null default '',
+  location text not null default '',
+  stage text not null default 'new' check (stage in ('new','no_response','call_back','not_hiring','hiring',
+    'jd_received','profiles_shared','interviewing','hired','closed')),
+  next_follow_up date,
+  owner_email text not null default '',
+  notes text not null default '',
+  created_by text not null default coalesce(public.current_email(), ''),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists ip_companies_name_uniq on public.ip_companies (lower(name));
+create index if not exists ip_companies_follow_up_idx on public.ip_companies (next_follow_up);
+
+-- People at a company. warm = talks to us; cold = not responding.
+create table if not exists public.ip_company_contacts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.ip_companies(id) on delete cascade,
+  name text not null,
+  title text not null default '',
+  email text not null default '',
+  phone text not null default '',
+  linkedin text not null default '',
+  warmth text not null default 'unknown' check (warmth in ('warm','cold','unknown')),
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists ip_company_contacts_company_idx on public.ip_company_contacts (company_id);
+
+-- Every touchpoint, plus feedback from the company (rating 1-5).
+create table if not exists public.ip_company_activities (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.ip_companies(id) on delete cascade,
+  contact_id uuid references public.ip_company_contacts(id) on delete set null,
+  kind text not null default 'call' check (kind in ('call','email','meeting','linkedin','note','feedback')),
+  outcome text check (outcome in ('new','no_response','call_back','not_hiring','hiring',
+    'jd_received','profiles_shared','interviewing','hired','closed')),
+  note text not null default '',
+  rating int check (rating between 1 and 5),
+  follow_up_on date,
+  created_by text not null default coalesce(public.current_email(), ''),
+  created_at timestamptz not null default now()
+);
+create index if not exists ip_company_activities_company_idx on public.ip_company_activities (company_id, created_at desc);
+
+-- A position (JD) can come from a company in the pipeline.
+alter table public.ip_positions add column if not exists company_id uuid references public.ip_companies(id) on delete set null;
+
+-- Logging an activity updates the company: an outcome sets the stage, and
+-- the follow-up date (the app fills a default per outcome) becomes the next one.
+create or replace function public.ip_on_company_activity() returns trigger
+language plpgsql as $$
+begin
+  update public.ip_companies set
+    stage = coalesce(new.outcome, stage),
+    next_follow_up = case when new.outcome is not null or new.follow_up_on is not null
+                          then new.follow_up_on else next_follow_up end,
+    updated_at = now()
+  where id = new.company_id;
+  return new;
+end $$;
+drop trigger if exists ip_company_activity on public.ip_company_activities;
+create trigger ip_company_activity after insert on public.ip_company_activities
+  for each row execute function public.ip_on_company_activity();
+
+alter table public.ip_companies          enable row level security;
+alter table public.ip_company_contacts   enable row level security;
+alter table public.ip_company_activities enable row level security;
+-- Staff (super admins and college admins) work the pipeline together;
+-- only super admins delete companies.
+drop policy if exists ip_companies_staff on public.ip_companies;
+create policy ip_companies_staff on public.ip_companies for select using (public.ip_is_staff());
+drop policy if exists ip_companies_staff_ins on public.ip_companies;
+create policy ip_companies_staff_ins on public.ip_companies for insert with check (public.ip_is_staff());
+drop policy if exists ip_companies_staff_upd on public.ip_companies;
+create policy ip_companies_staff_upd on public.ip_companies for update using (public.ip_is_staff()) with check (public.ip_is_staff());
+drop policy if exists ip_companies_super_del on public.ip_companies;
+create policy ip_companies_super_del on public.ip_companies for delete using (public.is_admin());
+drop policy if exists ip_company_contacts_staff on public.ip_company_contacts;
+create policy ip_company_contacts_staff on public.ip_company_contacts for all
+  using (public.ip_is_staff()) with check (public.ip_is_staff());
+-- Activities are a log: staff add and read; only the author or a super admin removes one.
+drop policy if exists ip_company_activities_read on public.ip_company_activities;
+create policy ip_company_activities_read on public.ip_company_activities for select using (public.ip_is_staff());
+drop policy if exists ip_company_activities_ins on public.ip_company_activities;
+create policy ip_company_activities_ins on public.ip_company_activities for insert
+  with check (public.ip_is_staff() and created_by = coalesce(public.current_email(), ''));
+drop policy if exists ip_company_activities_del on public.ip_company_activities;
+create policy ip_company_activities_del on public.ip_company_activities for delete
+  using (public.is_admin() or created_by = public.current_email());
+
 -- ---------- API access ------------------------------------------------------
 -- Newer Supabase projects don't expose new tables to the Data API
 -- automatically. Grant the signed-in role explicitly (RLS above still decides
@@ -463,7 +566,8 @@ grant usage on schema public to authenticated;
 grant select, insert, update, delete on
   public.ip_student_records, public.ip_exceptions, public.ip_cycles,
   public.ip_applications, public.ip_positions, public.ip_position_applications,
-  public.ip_campus_admins
+  public.ip_campus_admins, public.ip_companies, public.ip_company_contacts,
+  public.ip_company_activities
   to authenticated;
 grant execute on function
   public.ip_in_pool(text), public.ip_whoami(), public.ip_my_campus(),
@@ -472,7 +576,7 @@ grant execute on function
 notify pgrst, 'reload schema';
 
 -- ---------- Check ----------------------------------------------------------
--- The result grid should list 7 tables, 12 functions and the bucket.
+-- The result grid should list 10 tables, 13 functions and the bucket.
 select 'table' as kind, table_name as name from information_schema.tables
   where table_schema = 'public' and table_name like 'ip\_%'
 union all
