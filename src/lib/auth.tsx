@@ -6,15 +6,17 @@ import type { Profile, Staff } from './types'
 interface AuthCtx {
   session: Session | null
   profile: Profile | null
-  /** super = Web-Evaluator admin (all colleges); admin_campus = college admin; campus = own college as a student */
+  /** super = special admin (all colleges); role = portal admin level; admin_campus = their college; campus = own college as a student */
   staff: Staff
   isStaff: boolean
+  /** May edit the hiring pipeline (special or approved admin) */
+  canEditPipeline: boolean
   loading: boolean
   signOut: () => Promise<void>
 }
 
-const NO_STAFF: Staff = { super: false, admin_campus: null, campus: null }
-const Ctx = createContext<AuthCtx>({ session: null, profile: null, staff: NO_STAFF, isStaff: false, loading: true, signOut: async () => {} })
+const NO_STAFF: Staff = { super: false, role: null, admin_campus: null, campus: null }
+const Ctx = createContext<AuthCtx>({ session: null, profile: null, staff: NO_STAFF, isStaff: false, canEditPipeline: false, loading: true, signOut: async () => {} })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -44,8 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ]).then(([p, w]) => {
       const prof = p.data as Profile | null
       setProfile(prof)
-      // If ip_whoami isn't deployed yet, fall back to the Web-Evaluator admin flag.
-      setStaff((w.data as Staff | null) ?? { ...NO_STAFF, super: prof?.role === 'admin' })
+      // Portal admin rights come only from ip_campus_admins (via ip_whoami).
+      // Web-Evaluator admins (profiles.role = 'admin') are NOT portal admins.
+      setStaff({ ...NO_STAFF, ...((w.data as Partial<Staff> | null) ?? {}) })
       setLoading(false)
     })
   }, [session])
@@ -53,7 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut() { await supabase.auth.signOut() }
 
   const isStaff = staff.super || !!staff.admin_campus
-  return <Ctx.Provider value={{ session, profile, staff, isStaff, loading, signOut }}>{children}</Ctx.Provider>
+  const canEditPipeline = staff.super || (staff.role === 'approved' && !!staff.admin_campus)
+  return <Ctx.Provider value={{ session, profile, staff, isStaff, canEditPipeline, loading, signOut }}>{children}</Ctx.Provider>
 }
 
 export const useAuth = () => useContext(Ctx)

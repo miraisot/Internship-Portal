@@ -31,9 +31,22 @@ Both apps use **the same Supabase project**:
   can't apply.
 - **Cycles** belong to one college. Students only see and apply to their own college's cycles.
 - **Positions** are open to the colleges ticked when posting (none ticked = all colleges).
-- **Admins:** Web-Evaluator admins (`profiles.role = 'admin'`) see every college and manage
-  the **College admins** page. A college admin (added by email there) sees and manages
-  only their college: records, exceptions, cycles, applicants, positions and resumes.
+- **Admins (3 levels, all in `ip_campus_admins`):**
+  - **Special admin** – every college; manages the **Admins** page.
+  - **Approved admin** – one college; everything a college admin does **plus** editing the
+    hiring pipeline (drives, rounds, round results, applicant status).
+  - **College admin** – one college; records, approvals, exceptions, cycles, readiness,
+    assessments. The hiring pipeline is view-only.
+  - **Web-Evaluator admins (`profiles.role = 'admin'`) get no portal access** unless added here.
+    Add the first special admin once, either with `IP_SPECIAL_ADMINS=you@college.edu` in `.env`
+    before `npm run db:apply`, or in the SQL editor:
+    `insert into ip_campus_admins (email, role) values ('you@college.edu', 'special');`
+- **Audit log:** every admin change to drives, rounds, results, applications, approvals,
+  personal info and admin roles is written by a database trigger to `ip_audit_log`, plus
+  every applicant export. Nobody can edit or delete it.
+- **Privacy:** mobile, address, gender etc. (`ip_student_profiles`) are readable only by the
+  student and their college's admins, and are left out of drive exports unless the admin ticks
+  "Include personal info" (logged).
 - College admins aren't Web-Evaluator admins, so linking tests, pushing assignments and
   pulling scores go through checked database functions (`ip_list_projects`,
   `ip_push_assignments`, `ip_pull_scores`), still insert-only for Web-Evaluator.
@@ -50,9 +63,10 @@ Both apps use **the same Supabase project**:
 
 ## Admin flow per cycle
 
-1. **Students** → upload the Excel/CSV sheet (template downloadable). Columns:
+1. **Records** → upload the Excel/CSV sheet (template downloadable). Columns:
    `email, name, uid, year, attendance_pct, cgpa, last_sem_sgpa, backlogs,
-   last_cheating_date, last_disciplinary_date, campus`.
+   last_cheating_date, last_disciplinary_date, campus, batch, branch, semester`.
+   Marks (Class 10/12 %, Sem 1–8 SGPA) have their own sheet on the same page.
 2. **Cycles** → create a cycle (dates default to 45 days after the last one), link
    the Web-Evaluator test project(s).
 3. Students apply (server re-checks eligibility, uploads resume PDF + project links).

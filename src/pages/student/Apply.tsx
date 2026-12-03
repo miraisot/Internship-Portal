@@ -15,7 +15,7 @@ const CRITERIA = [
 export default function Apply() {
   const { cycleId } = useParams()
   const nav = useNavigate()
-  const { profile, record, applications, exceptions, cycles, loading } = useStudentData()
+  const { profile, record, applications, exceptions, cycles, loading, reload } = useStudentData()
   const { staff } = useAuth()
   const [resume, setResume] = useState<File | null>(null)
   const [f, setF] = useState({ wr: '', wl: '', ar: '', al: '' })
@@ -43,6 +43,7 @@ export default function Apply() {
     })
     setBusy(false)
     if (error) return setErr(error.message)
+    await reload()
     nav('/')
   }
 

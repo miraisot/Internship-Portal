@@ -6,6 +6,8 @@ import { checkEligibility } from '../../lib/eligibility'
 import { fmtDate } from '../../lib/useStudentData'
 import type { Application, Campus, ExceptionClaim, StudentRecord } from '../../lib/types'
 import CampusFilter from '../../components/CampusFilter'
+import MarksImport from '../../components/MarksImport'
+import { fetchAll } from '../../lib/supabase'
 
 export default function Students() {
   const { profile, staff } = useAuth()
@@ -20,12 +22,14 @@ export default function Students() {
   const [only, setOnly] = useState<'all' | 'eligible' | 'not'>('all')
 
   async function load() {
-    const [r, a, e] = await Promise.all([
-      supabase.from('ip_student_records').select('*').order('email'),
-      supabase.from('ip_applications').select('*'),
-      supabase.from('ip_exceptions').select('*'),
-    ])
-    setRecords((r.data as StudentRecord[]) ?? []); setApps((a.data as Application[]) ?? []); setExcs((e.data as ExceptionClaim[]) ?? [])
+    try {
+      const [r, a, e] = await Promise.all([
+        fetchAll<StudentRecord>((x, y) => supabase.from('ip_student_records').select('*').order('email').range(x, y)),
+        fetchAll<Application>((x, y) => supabase.from('ip_applications').select('*').range(x, y)),
+        fetchAll<ExceptionClaim>((x, y) => supabase.from('ip_exceptions').select('*').range(x, y)),
+      ])
+      setRecords(r); setApps(a); setExcs(e)
+    } catch (x) { setMsg((x as Error).message) }
   }
   useEffect(() => { load() }, [])
 
@@ -94,6 +98,8 @@ export default function Students() {
         {msg && <p className="text-sm text-amber-200">{msg}</p>}
       </section>
 
+      <MarksImport />
+
       <section className="card space-y-3">
         <div className="flex flex-wrap gap-2 items-center">
           <h2 className="font-semibold mr-2">Students ({records.length})</h2>
@@ -106,12 +112,12 @@ export default function Students() {
         </div>
         <div className="overflow-auto">
           <table className="table min-w-[800px]">
-            <thead><tr><th>Student</th><th>College</th><th>Year</th><th>Attend.</th><th>CGPA / SGPA</th><th>Backlogs</th><th>Eligible</th><th>Why not</th></tr></thead>
+            <thead><tr><th>Student</th><th>College</th><th>Batch</th><th>Year</th><th>Attend.</th><th>CGPA / SGPA</th><th>Backlogs</th><th>Eligible</th><th>Why not</th></tr></thead>
             <tbody>{rows.map(({ r, res }) => (
               <tr key={r.email}>
                 <td>{r.name ?? '—'}<div className="text-xs text-vs-mute">{r.email}{r.uid ? ` · ${r.uid}` : ''}</div></td>
                 <td>{r.campus ?? <span className="text-vs-mute text-xs">from profile</span>}</td>
-                <td>{r.year ?? '—'}</td><td>{r.attendance_pct ?? '—'}%</td><td>{r.cgpa ?? '—'} / {r.last_sem_sgpa ?? '—'}</td><td>{r.backlogs}</td>
+                <td>{r.batch ?? '—'}</td><td>{r.year ?? '—'}</td><td>{r.attendance_pct ?? '—'}%</td><td>{r.cgpa ?? '—'} / {r.last_sem_sgpa ?? '—'}</td><td>{r.backlogs}</td>
                 <td>{res.eligible ? <span className="pill-ok">Yes{res.viaException ? ' (exception)' : ''}</span> : <span className="pill-bad">No</span>}</td>
                 <td className="text-xs text-vs-mute">{[...res.checks.filter(c => !c.ok).map(c => c.rule), ...res.blockers].join('; ')}</td>
               </tr>

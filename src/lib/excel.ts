@@ -2,11 +2,12 @@
 // Headers are matched loosely ("Attendance %", "attendance_pct", "Attendance"
 // all work) so admins can export straight from their existing sheet.
 import readXlsxFile from 'read-excel-file'
-import { CAMPUSES, type Campus, type StudentRecord } from './types'
+import { CAMPUSES, TERMS, isSchoolTerm, type Campus, type StudentRecord, type Term } from './types'
 
 export const TEMPLATE_COLUMNS = [
   'email', 'name', 'uid', 'year', 'attendance_pct', 'cgpa', 'last_sem_sgpa',
   'backlogs', 'last_cheating_date', 'last_disciplinary_date', 'campus',
+  'batch', 'branch', 'semester',
 ] as const
 type Col = typeof TEMPLATE_COLUMNS[number]
 
@@ -22,6 +23,9 @@ const ALIASES: Record<Col, string[]> = {
   last_cheating_date: ['lastcheatingdate', 'cheatingdate', 'cheating'],
   last_disciplinary_date: ['lastdisciplinarydate', 'disciplinarydate', 'disciplinary', 'cocviolationdate'],
   campus: ['campus', 'college', 'collegename', 'campusname'],
+  batch: ['batch', 'batchyear', 'admissionbatch', 'session'],
+  branch: ['branch', 'department', 'dept', 'program', 'course'],
+  semester: ['semester', 'sem', 'currentsemester', 'currentsem'],
 }
 
 /** "hitech", "Hi Tech", "rgib", "ju" ... -> the campus name Web-Evaluator uses. */
@@ -83,6 +87,9 @@ export function rowsToRecords(table: unknown[][]): ParseResult {
       last_cheating_date: toDate(get('last_cheating_date')),
       last_disciplinary_date: toDate(get('last_disciplinary_date')),
       campus,
+      batch: get('batch') ? String(get('batch')).trim() : null,
+      branch: get('branch') ? String(get('branch')).trim() : null,
+      semester: toNum(get('semester')),
     })
   })
   // keep the last row per email
@@ -110,14 +117,65 @@ function parseCsv(text: string): string[][] {
   return out.filter(r => r.some(c => c.trim()))
 }
 
+async function readTable(file: File): Promise<unknown[][]> {
+  if (/\.csv$/i.test(file.name)) return parseCsv(await file.text())
+  return (await readXlsxFile(file)) as unknown[][]
+}
+
 export async function parseStudentFile(file: File): Promise<ParseResult> {
-  if (/\.csv$/i.test(file.name)) return rowsToRecords(parseCsv(await file.text()))
-  const table = await readXlsxFile(file)
-  return rowsToRecords(table as unknown[][])
+  return rowsToRecords(await readTable(file))
+}
+
+// ---------- Marks sheet (one row per student, one column per term) ----------
+export const MARKS_COLUMNS = ['email', 'class10_pct', 'class12_pct', 'sem1', 'sem2', 'sem3', 'sem4', 'sem5', 'sem6', 'sem7', 'sem8'] as const
+export interface MarksRow { email: string; term: Term; score: number }
+export interface MarksParseResult { rows: MarksRow[]; students: number; errors: string[] }
+
+const TERM_ALIASES: Record<Term, string[]> = {
+  class10: ['class10pct', 'class10', '10th', '10thpct', 'tenth', 'ssc'],
+  class12: ['class12pct', 'class12', '12th', '12thpct', 'twelfth', 'hsc'],
+  sem1: ['sem1', 'sem1sgpa', 'semester1'], sem2: ['sem2', 'sem2sgpa', 'semester2'],
+  sem3: ['sem3', 'sem3sgpa', 'semester3'], sem4: ['sem4', 'sem4sgpa', 'semester4'],
+  sem5: ['sem5', 'sem5sgpa', 'semester5'], sem6: ['sem6', 'sem6sgpa', 'semester6'],
+  sem7: ['sem7', 'sem7sgpa', 'semester7'], sem8: ['sem8', 'sem8sgpa', 'semester8'],
+}
+
+export function rowsToMarks(table: unknown[][]): MarksParseResult {
+  if (table.length < 2) return { rows: [], students: 0, errors: ['The sheet has no data rows.'] }
+  const header = table[0].map(norm)
+  const emailIdx = header.findIndex(h => ALIASES.email.includes(h))
+  if (emailIdx < 0) return { rows: [], students: 0, errors: ['No "email" column found.'] }
+  const cols = TERMS.map(t => [t, header.findIndex(h => TERM_ALIASES[t].includes(h))] as const).filter(([, i]) => i >= 0)
+  if (!cols.length) return { rows: [], students: 0, errors: ['No marks columns found (class10_pct, class12_pct, sem1 … sem8).'] }
+  const errors: string[] = []
+  const out = new Map<string, MarksRow>()
+  const emails = new Set<string>()
+  table.slice(1).forEach((r, i) => {
+    const email = String(r[emailIdx] ?? '').trim().toLowerCase()
+    if (!email) return
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { errors.push(`Row ${i + 2}: "${email}" is not an email.`); return }
+    for (const [term, idx] of cols) {
+      const v = toNum(r[idx])
+      if (v == null) continue
+      const max = isSchoolTerm(term) ? 100 : 10
+      if (v < 0 || v > max) { errors.push(`Row ${i + 2}: ${term} = ${v} is out of range (0–${max}).`); continue }
+      out.set(`${email}|${term}`, { email, term, score: v })
+      emails.add(email)
+    }
+  })
+  return { rows: [...out.values()], students: emails.size, errors }
+}
+
+export async function parseMarksFile(file: File): Promise<MarksParseResult> {
+  return rowsToMarks(await readTable(file))
+}
+
+export function marksTemplateCsv(): string {
+  return MARKS_COLUMNS.join(',') + '\n' + 'student@example.edu,88.4,91,8.6,8.9,,,,,,\n'
 }
 
 /** A CSV template admins can fill in Excel and upload back. */
 export function templateCsv(): string {
   return TEMPLATE_COLUMNS.join(',') + '\n' +
-    'student@example.edu,Student Name,UID001,2,82,8.3,8.6,0,,,RGIB\n'
+    'student@example.edu,Student Name,UID001,2,82,8.3,8.6,0,,,RGIB,2023-27,CSE,3\n'
 }

@@ -39,6 +39,15 @@ const sql = readFileSync(SCHEMA, 'utf8')
 try {
   await client.query('begin')
   await client.query(sql)
+  // Optional: IP_SPECIAL_ADMINS=a@x.edu,b@x.edu in .env adds them as special admins
+  // (Web-Evaluator admins are NOT portal admins; someone has to be the first one).
+  const specials = (env.IP_SPECIAL_ADMINS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  for (const e of specials) {
+    await client.query(
+      `insert into public.ip_campus_admins (email, role, campus) values ($1, 'special', null)
+       on conflict (email) do update set role = 'special', campus = null`, [e])
+  }
+  if (specials.length) console.log(`Special admins: ${specials.join(', ')}`)
   await client.query("notify pgrst, 'reload schema'")
   await client.query('commit')
   console.log(`\nApplied ${SCHEMA} (committed) and asked the API to reload.`)
@@ -54,7 +63,9 @@ try {
 const { rows } = await client.query(`
   select 'table' as kind, count(*)::int as n from information_schema.tables where table_schema = 'public' and table_name like 'ip\\_%'
   union all select 'function', count(*)::int from information_schema.routines where routine_schema = 'public' and routine_name like 'ip\\_%'
-  union all select 'campus column', count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ip_cycles' and column_name = 'campus'`)
+  union all select 'campus column', count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ip_cycles' and column_name = 'campus'
+  union all select 'special admin', count(*)::int from public.ip_campus_admins where role = 'special'`)
 await client.end()
 for (const r of rows) console.log(`  ${r.kind}: ${r.n}`)
-console.log('\nExpected: table 7, function 12, campus column 1.')
+console.log('\nExpected: table 16, function 21, campus column 1, special admin at least 1.')
+if (!rows.find(r => r.kind === 'special admin')?.n) console.log('⚠ No special admin yet: set IP_SPECIAL_ADMINS in .env and re-run, or nobody can open the admin pages.')
