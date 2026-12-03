@@ -1,0 +1,66 @@
+# Mirai Internship Portal
+
+Students check their eligibility, apply to a selection cycle, track their stage,
+and (once in the talent pool) apply to open internship positions. Admins import
+student records from Excel, review exception claims, run each 45-day cycle and
+post positions.
+
+Implements "Mirai Internship Eligibility Program - Policy v1.0". Thresholds live
+in `src/lib/policy.ts` **and** in `ip_apply()` in `supabase/schema.sql`; change both.
+
+## How it connects to Web-Evaluator
+
+Both apps use **the same Supabase project**:
+
+- Same logins and the same `profiles.role = 'admin'` flag.
+- A cycle links one Web-Evaluator project as its Web Dev test (and optionally one as
+  the Agentic AI test). **Push to Web-Evaluator** creates `assignments` rows for every
+  student at the test stage, using the cycle's test window. Students take the test in
+  Web-Evaluator as usual.
+- **Pull scores** reads `submissions` + `evaluations`: overall % = `total / max_total`.
+  The DSA % is read from the rubric key `dsa` (with optional `dsa_max`) when present;
+  otherwise the admin types it in.
+- The portal only ever INSERTS new Web-Evaluator assignments. It never updates or
+  deletes existing assignments, submissions or grades (an assignment that already
+  exists for a student is left as it is).
+
+## Colleges (Hi-Tech, RGIB, JU)
+
+- **Student's college:** the `campus` column of the import sheet; if blank, the campus on
+  their Web-Evaluator profile, then the Web-Evaluator roster. Students with no college
+  can't apply.
+- **Cycles** belong to one college. Students only see and apply to their own college's cycles.
+- **Positions** are open to the colleges ticked when posting (none ticked = all colleges).
+- **Admins:** Web-Evaluator admins (`profiles.role = 'admin'`) see every college and manage
+  the **College admins** page. A college admin (added by email there) sees and manages
+  only their college: records, exceptions, cycles, applicants, positions and resumes.
+- College admins aren't Web-Evaluator admins, so linking tests, pushing assignments and
+  pulling scores go through checked database functions (`ip_list_projects`,
+  `ip_push_assignments`, `ip_pull_scores`), still insert-only for Web-Evaluator.
+
+## Setup
+
+1. In the Supabase SQL editor of the Web-Evaluator project, run `supabase/schema.sql`
+   (after Web-Evaluator's own schema). It only adds `ip_*` tables, two functions, a
+   trigger and the private `ip-resumes` storage bucket.
+2. `cp .env.example .env` and fill in the same URL and anon key as Web-Evaluator,
+   plus Web-Evaluator's deployed URL.
+3. `npm install && npm run dev` → http://localhost:5175
+4. `npm test` runs the eligibility rule tests.
+
+## Admin flow per cycle
+
+1. **Students** → upload the Excel/CSV sheet (template downloadable). Columns:
+   `email, name, uid, year, attendance_pct, cgpa, last_sem_sgpa, backlogs,
+   last_cheating_date, last_disciplinary_date, campus`.
+2. **Cycles** → create a cycle (dates default to 45 days after the last one), link
+   the Web-Evaluator test project(s).
+3. Students apply (server re-checks eligibility, uploads resume PDF + project links).
+4. On the cycle page: Move to tests → Push to Web-Evaluator → grade in Web-Evaluator →
+   Pull scores → Apply test results (60% overall and 60% DSA on both) → enter interview
+   scores → Apply interview results (60% in every part) → talent pool for 6 months.
+5. **Positions** → post roles; pool students apply; marking an applicant "accepted"
+   removes them from the pool.
+
+Failing sets `failed_at`, which blocks a new application for 2 months.
+An approved exception is consumed by the application it unlocks (one-time use).
