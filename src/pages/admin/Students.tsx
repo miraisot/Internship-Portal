@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../lib/auth'
+import { parseStudentFile, templateCsv, TEMPLATE_COLUMNS, type ParseResult } from '../../lib/excel'
+import { checkEligibility } from '../../lib/eligibility'
+import { fmtDate } from '../../lib/useStudentData'
+import type { Application, Campus, ExceptionClaim, StudentRecord } from '../../lib/types'
+import CampusFilter from '../../components/CampusFilter'
+
+export default function Students() {
+  const { profile, staff } = useAuth()
+  const [campus, setCampus] = useState<Campus | ''>('')
+  const [records, setRecords] = useState<StudentRecord[]>([])
+  const [apps, setApps] = useState<Application[]>([])
+  const [excs, setExcs] = useState<ExceptionClaim[]>([])
+  const [parsed, setParsed] = useState<ParseResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [only, setOnly] = useState<'all' | 'eligible' | 'not'>('all')
+
+  async function load() {
+    const [r, a, e] = await Promise.all([
+      supabase.from('ip_student_records').select('*').order('email'),
+      supabase.from('ip_applications').select('*'),
+      supabase.from('ip_exceptions').select('*'),
+    ])
+    setRecords((r.data as StudentRecord[]) ?? []); setApps((a.data as Application[]) ?? []); setExcs((e.data as ExceptionClaim[]) ?? [])
+  }
+  useEffect(() => { load() }, [])
+
+  async function onFile(f: File | undefined) {
+    if (!f) return
+    setMsg(null)
+    try {
+      const res = await parseStudentFile(f)
+      // College admins: blank college = theirs; other colleges' rows are skipped
+      const mine = staff.admin_campus
+      if (mine && !staff.super) {
+        const other = res.rows.filter(r => r.campus && r.campus !== mine)
+        res.rows = res.rows.filter(r => !r.campus || r.campus === mine).map(r => ({ ...r, campus: r.campus ?? mine }))
+        if (other.length) res.errors.push(`${other.length} rows belong to another college and were skipped.`)
+      }
+      setParsed(res)
+    } catch (e) { setMsg(`Could not read file: ${(e as Error).message}`) }
+  }
+
+  async function importRows() {
+    if (!parsed?.rows.length) return
+    setBusy(true)
+    const rows = parsed.rows.map(r => ({ ...r, imported_at: new Date().toISOString(), imported_by: profile!.id }))
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await supabase.from('ip_student_records').upsert(rows.slice(i, i + 500), { onConflict: 'email' })
+      if (error) { setBusy(false); return setMsg(error.message) }
+    }
+    setBusy(false); setMsg(`Imported ${rows.length} students.`); setParsed(null); load()
+  }
+
+  function downloadTemplate() {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([templateCsv()], { type: 'text/csv' }))
+    a.download = 'student-records-template.csv'; a.click()
+  }
+
+  const rows = useMemo(() => records.map(r => {
+    const email = r.email.toLowerCase()
+    const res = checkEligibility(r, { applications: apps.filter(a => a.email.toLowerCase() === email), exceptions: excs.filter(x => x.email.toLowerCase() === email) })
+    return { r, res }
+  }).filter(({ r, res }) =>
+    (!campus || r.campus === campus) &&
+    (!q || `${r.email} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
+    (only === 'all' || (only === 'eligible') === res.eligible)), [records, apps, excs, q, only, campus])
+
+  const eligibleCount = rows.filter(x => x.res.eligible).length
+
+  return (
+    <div className="space-y-6">
+      <section className="card space-y-3">
+        <h1 className="text-lg font-semibold">Import student records</h1>
+        <p className="text-sm text-vs-mute">Upload an Excel (.xlsx) or CSV file. Columns: <code className="text-xs">{TEMPLATE_COLUMNS.join(', ')}</code>. Common header names (e.g. "Attendance %", "Roll No") are matched automatically. Existing students are updated by email.</p>
+        <div className="flex flex-wrap gap-2 items-center">
+          <input type="file" accept=".xlsx,.csv" onChange={e => onFile(e.target.files?.[0])} className="text-sm" />
+          <button className="btn-ghost" onClick={downloadTemplate}>Download template</button>
+        </div>
+        {parsed && (
+          <div className="space-y-2 text-sm">
+            <p><b>{parsed.rows.length}</b> students ready to import.</p>
+            {parsed.unmatchedHeaders.length > 0 && <p className="text-amber-200">Ignored columns: {parsed.unmatchedHeaders.join(', ')}</p>}
+            {parsed.errors.length > 0 && <ul className="text-rose-300 max-h-32 overflow-auto">{parsed.errors.map(e => <li key={e}>{e}</li>)}</ul>}
+            <div className="flex gap-2"><button className="btn" disabled={busy || !parsed.rows.length} onClick={importRows}>{busy ? 'Importing…' : 'Import'}</button>
+              <button className="btn-ghost" onClick={() => setParsed(null)}>Cancel</button></div>
+          </div>
+        )}
+        {msg && <p className="text-sm text-amber-200">{msg}</p>}
+      </section>
+
+      <section className="card space-y-3">
+        <div className="flex flex-wrap gap-2 items-center">
+          <h2 className="font-semibold mr-2">Students ({records.length})</h2>
+          <span className="pill-ok">{eligibleCount} eligible in view</span>
+          <input className="input max-w-xs ml-auto" placeholder="Search email, name, UID" value={q} onChange={e => setQ(e.target.value)} />
+          {staff.super && <CampusFilter value={campus} onChange={setCampus} />}
+          <select className="input max-w-[10rem]" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
+            <option value="all">All</option><option value="eligible">Eligible</option><option value="not">Not eligible</option>
+          </select>
+        </div>
+        <div className="overflow-auto">
+          <table className="table min-w-[800px]">
+            <thead><tr><th>Student</th><th>College</th><th>Year</th><th>Attend.</th><th>CGPA / SGPA</th><th>Backlogs</th><th>Eligible</th><th>Why not</th></tr></thead>
+            <tbody>{rows.map(({ r, res }) => (
+              <tr key={r.email}>
+                <td>{r.name ?? '—'}<div className="text-xs text-vs-mute">{r.email}{r.uid ? ` · ${r.uid}` : ''}</div></td>
+                <td>{r.campus ?? <span className="text-vs-mute text-xs">from profile</span>}</td>
+                <td>{r.year ?? '—'}</td><td>{r.attendance_pct ?? '—'}%</td><td>{r.cgpa ?? '—'} / {r.last_sem_sgpa ?? '—'}</td><td>{r.backlogs}</td>
+                <td>{res.eligible ? <span className="pill-ok">Yes{res.viaException ? ' (exception)' : ''}</span> : <span className="pill-bad">No</span>}</td>
+                <td className="text-xs text-vs-mute">{[...res.checks.filter(c => !c.ok).map(c => c.rule), ...res.blockers].join('; ')}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        {records.length > 0 && <p className="text-xs text-vs-mute">Last import: {fmtDate(records.map(r => r.imported_at ?? '').sort().at(-1))}</p>}
+      </section>
+    </div>
+  )
+}
