@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { csvSafe } from './reports'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -37,17 +38,20 @@ export async function fileUrl(path: string): Promise<string | null> {
   return data?.signedUrl ?? null
 }
 
+/** Student-typed links: only http(s) becomes a link, so a "javascript:" value can't run in an admin's browser. */
+export const safeHref = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : undefined)
+
 /** Opens a private file in a new tab. */
 export async function openFile(path: string) {
   const url = await fileUrl(path)
   if (url) window.open(url, '_blank', 'noopener')
 }
 
-/** Downloads rows as a CSV file. */
+/** Downloads rows as a CSV file. Cells that a spreadsheet would run as a formula are quoted (see csvSafe). */
 export function downloadCsv(name: string, header: string[], rows: Array<Array<string | number | null | undefined>>) {
   const esc = (v: string | number | null | undefined) => {
-    const s = v == null ? '' : String(v)
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    const s = csvSafe(v)
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const text = [header, ...rows].map(r => r.map(esc).join(',')).join('\n') + '\n'
   const a = document.createElement('a')

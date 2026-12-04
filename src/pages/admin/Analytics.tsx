@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { mean } from '../../lib/pipeline'
-import CampusFilter from '../../components/CampusFilter'
 import { CAMPUSES, type Campus, type Position, type PositionApplication, type Round, type RoundResult, type StudentRecord } from '../../lib/types'
 
 type Rec = Pick<StudentRecord, 'email' | 'campus' | 'batch'>
@@ -35,7 +35,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 /** Placement analytics. College admins see their college; special admins choose. */
 export default function Analytics() {
   const { staff } = useAuth()
-  const [campus, setCampus] = useState<Campus | ''>(staff.super ? '' : staff.admin_campus ?? '')
+  const { campus } = useAdminCampus()
   const [data, setData] = useState<{ recs: Rec[]; pos: Position[]; apps: PositionApplication[]; rounds: Round[]; results: RoundResult[] } | null>(null)
   const [drive, setDrive] = useState<string>('')
   const [err, setErr] = useState<string | null>(null)
@@ -103,7 +103,6 @@ export default function Analytics() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold">Placement analytics</h1>
-        {staff.super && <span className="ml-auto"><CampusFilter value={campus} onChange={setCampus} /></span>}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

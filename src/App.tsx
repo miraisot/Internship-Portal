@@ -14,7 +14,15 @@ import AdminStudents from './pages/admin/Students'
 import AdminExceptions from './pages/admin/Exceptions'
 import AdminCycles from './pages/admin/Cycles'
 import AdminCycle from './pages/admin/Cycle'
-import AdminDrives from './pages/admin/Drives'
+import Dashboard from './pages/admin/Dashboard'
+import DriveList from './pages/admin/drives/DriveList'
+import DriveForm from './pages/admin/drives/DriveForm'
+import DriveView from './pages/admin/drives/DriveView'
+import HrLeads from './pages/admin/hr/HrLeads'
+import HrLeadForm from './pages/admin/hr/HrLeadForm'
+import Tasks from './pages/admin/tasks/Tasks'
+import Placed from './pages/admin/reports/Placed'
+import Reports from './pages/admin/reports/Reports'
 import Admins from './pages/admin/Admins'
 import Overview from './pages/admin/Overview'
 import Analytics from './pages/admin/Analytics'
@@ -60,7 +68,14 @@ export default function App() {
           <Route path="/exceptions" element={<Exceptions />} />
         </Route>
         <Route path="/admin" element={<Protected admin><Shell admin /></Protected>}>
-          <Route index element={<Navigate to="overview" replace />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="hr-leads" element={<HrLeads />} />
+          <Route path="hr-leads/new" element={<HrLeadForm />} />
+          <Route path="hr-leads/:id" element={<HrLeadForm />} />
+          <Route path="tasks" element={<Tasks />} />
+          <Route path="placed" element={<Placed />} />
+          <Route path="reports" element={<Reports />} />
           <Route path="overview" element={<Overview />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="students" element={<AdminStudents />} />
@@ -68,7 +83,10 @@ export default function App() {
           <Route path="exceptions" element={<AdminExceptions />} />
           <Route path="cycles" element={<AdminCycles />} />
           <Route path="cycles/:id" element={<AdminCycle />} />
-          <Route path="drives" element={<AdminDrives />} />
+          <Route path="drives" element={<DriveList />} />
+          <Route path="drives/new" element={<DriveForm />} />
+          <Route path="drives/:id" element={<DriveView />} />
+          <Route path="drives/:id/edit" element={<DriveForm />} />
           <Route path="positions" element={<Navigate to="/admin/drives" replace />} />
           <Route path="readiness" element={<AdminReadiness />} />
           <Route path="assessments" element={<AdminAssessments />} />

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { driveProgress, mean } from './pipeline.ts'
+import { driveProgress, mean, outcomeOf } from './pipeline.ts'
 import type { Position, PositionApplication, Round, RoundResult } from './types.ts'
 
 const pos = (o: Partial<Position> = {}): Position => ({
@@ -47,6 +47,19 @@ test('company closed hiring with a round still pending', () => {
   const d = driveProgress(pos({ hiring_status: 'closed' }), app(), rounds, [res('r1', 'shortlisted')])
   assert.equal(d.status, 'Company closed hiring')
   assert.equal(d.active, false)
+})
+
+test('dashboard outcome: offered = selected, accepted = joined, out of a round = rejected', () => {
+  const o = (status: PositionApplication['status'], results: RoundResult[] = [], p = pos()) =>
+    outcomeOf(driveProgress(p, app(status), rounds, results))
+  assert.equal(o('offered'), 'selected')
+  assert.equal(o('accepted'), 'joined')
+  assert.equal(o('rejected'), 'rejected')
+  assert.equal(o('applied', [res('r1', 'not_shortlisted')]), 'rejected')
+  assert.equal(o('applied', [res('r1', 'absent')]), 'rejected')
+  assert.equal(o('applied', [res('r1', 'shortlisted')]), 'process')
+  assert.equal(o('withdrawn'), 'other')
+  assert.equal(o('applied', [], pos({ hiring_status: 'closed' })), 'other')
 })
 
 test('mean ignores missing values', () => {

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { fmtDate } from '../../lib/useStudentData'
 import { mean } from '../../lib/pipeline'
 import { CAMPUSES, type Assessment, type AssessmentScore, type Campus, type StudentRecord } from '../../lib/types'
@@ -9,9 +10,10 @@ import { CAMPUSES, type Assessment, type AssessmentScore, type Campus, type Stud
 export default function AdminAssessments() {
   const { staff } = useAuth()
   const fixedCampus = staff.super ? null : staff.admin_campus
+  const { campus: view } = useAdminCampus()
   const [list, setList] = useState<Assessment[]>([])
   const [records, setRecords] = useState<Pick<StudentRecord, 'email' | 'name' | 'uid' | 'campus' | 'batch'>[]>([])
-  const [form, setForm] = useState({ name: '', category: '', max_marks: '100', held_on: '', campus: (fixedCampus ?? 'Hi-Tech') as Campus, batch: '' })
+  const [form, setForm] = useState({ name: '', category: '', max_marks: '100', held_on: '', campus: (fixedCampus ?? (view || 'Hi-Tech')) as Campus, batch: '' })
   const [sel, setSel] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -59,7 +61,7 @@ export default function AdminAssessments() {
           <h2 className="font-semibold">Enter marks</h2>
           <select className="input max-w-sm" value={sel ?? ''} onChange={e => setSel(e.target.value || null)}>
             <option value="">Choose an assessment…</option>
-            {list.map(a => <option key={a.id} value={a.id}>{a.name} · {a.campus}{a.batch ? ` ${a.batch}` : ''} · {fmtDate(a.held_on)}</option>)}
+            {list.filter(a => !view || a.campus === view).map(a => <option key={a.id} value={a.id}>{a.name} · {a.campus}{a.batch ? ` ${a.batch}` : ''} · {fmtDate(a.held_on)}</option>)}
           </select>
         </div>
         {current && <MarksSheet a={current} students={records.filter(r => r.campus === current.campus && (!current.batch || r.batch === current.batch))} />}

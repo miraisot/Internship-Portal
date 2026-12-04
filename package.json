@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --test --experimental-strip-types src/lib/*.test.ts",
-    "db:apply": "node scripts/apply-schema.mjs"
+    "db:apply": "node scripts/apply-schema.mjs",
+    "db:backup": "node scripts/backup-data.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

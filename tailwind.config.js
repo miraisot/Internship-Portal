@@ -4,17 +4,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        vs: {
-          // Mirai School of Technology palette (miraisot.com): deep navy
-          // surfaces with the brand's blue -> teal accent.
-          bg: '#060a24',
-          sidebar: '#0b1130',
-          panel: '#141b40',
-          border: '#252e5c',
-          text: '#d5dbf0',
-          mute: '#8a93ba',
-          accent: '#1d8fd6',
-        },
+        // Mirai School of Technology palette (miraisot.com). Values are CSS
+        // variables (src/index.css): dark navy by default, light under .theme-light.
+        vs: Object.fromEntries(['bg', 'sidebar', 'panel', 'card', 'border', 'text', 'mute', 'accent']
+          .map(k => [k, `rgb(var(--vs-${k}) / <alpha-value>)`])),
         mirai: {
           navy: '#020523',
           blue: '#194CD1',

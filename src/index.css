@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme colours as "r g b" so Tailwind's /opacity modifiers work.
+   Default: Mirai dark navy (student pages). .theme-light: admin console. */
+:root {
+  --vs-bg: 6 10 36;
+  --vs-sidebar: 11 17 48;
+  --vs-panel: 20 27 64;
+  --vs-card: 11 17 48;
+  --vs-border: 37 46 92;
+  --vs-text: 213 219 240;
+  --vs-mute: 138 147 186;
+  --vs-accent: 29 143 214;
+}
+.theme-light {
+  --vs-bg: 244 246 251;
+  --vs-sidebar: 255 255 255;
+  --vs-panel: 238 242 249;
+  --vs-card: 255 255 255;
+  --vs-border: 224 229 239;
+  --vs-text: 30 41 72;
+  --vs-mute: 104 116 145;
+  --vs-accent: 25 76 209;
+  color-scheme: light;
+}
+
 html, body, #root { height: 100%; }
 
 /* Mirai brand bar: navy header with the blue -> teal hairline used on miraisot.com */
@@ -9,13 +33,17 @@ html, body, #root { height: 100%; }
 .brand-header::after { content: ''; @apply absolute left-0 right-0 -bottom-px h-px bg-gradient-to-r from-mirai-blue to-mirai-teal; }
 body { background: #060a24; color: #d5dbf0; }
 
-/* Thin VS Code-ish scrollbars */
+/* Thin scrollbars */
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: #2a3463; border-radius: 4px; }
 *::-webkit-scrollbar-thumb:hover { background: #3a4680; }
+.theme-light *::-webkit-scrollbar-thumb { background: #c9d1e3; }
+.theme-light *::-webkit-scrollbar-thumb:hover { background: #aab5cf; }
 
 input, select, textarea, button { font-family: inherit; }
 
+@layer components {
+.card       { @apply rounded-xl border border-vs-border bg-vs-card p-4 min-w-0; }
 .btn        { @apply px-3 py-1.5 rounded bg-vs-accent bg-gradient-to-r from-mirai-blue to-mirai-teal text-white text-sm font-medium hover:opacity-90 disabled:opacity-50; }
 .btn-ghost  { @apply px-3 py-1.5 rounded text-sm hover:bg-vs-panel text-vs-text border border-vs-border; }
 .input      { @apply bg-vs-panel border border-vs-border rounded px-2 py-1 text-sm text-vs-text focus:outline-none focus:border-vs-accent w-full; }
@@ -23,11 +51,40 @@ input, select, textarea, button { font-family: inherit; }
 
 .btn-sm     { @apply px-2 py-1 rounded text-xs border border-vs-border hover:bg-vs-panel; }
 .table      { @apply w-full text-sm border-collapse; }
-.table th   { @apply text-left text-xs uppercase tracking-wide text-vs-mute font-medium border-b border-vs-border px-2 py-2; }
+/* :where() keeps alignment overridable by utilities such as text-right */
+:where(.table) th { @apply text-left; }
+.table th   { @apply text-xs uppercase tracking-wide text-vs-mute font-medium border-b border-vs-border px-2 py-2; }
 .table td   { @apply border-b border-vs-border/60 px-2 py-2 align-top; }
-.pill       { @apply inline-block px-2 py-0.5 rounded-full text-xs; }
+.pill       { @apply inline-block px-2 py-0.5 rounded-full text-xs whitespace-nowrap; }
 .pill-ok    { @apply pill bg-emerald-900/40 text-emerald-200; }
 .pill-bad   { @apply pill bg-rose-900/40 text-rose-200; }
 .pill-warn  { @apply pill bg-amber-900/40 text-amber-200; }
 .pill-info  { @apply pill bg-sky-900/40 text-sky-200; }
 .pill-mute  { @apply pill bg-vs-panel text-vs-mute; }
+
+/* ---------- Admin console (light) ---------- */
+.theme-light .card    { @apply rounded-2xl border-vs-border/70 p-5 shadow-[0_1px_3px_rgba(16,24,64,0.06)]; }
+.theme-light .btn     { @apply px-4 py-2 rounded-lg shadow-sm; }
+.theme-light .btn-ghost { @apply px-4 py-2 rounded-lg bg-white; }
+.theme-light .btn-sm  { @apply px-2.5 py-1 rounded-md bg-white; }
+.theme-light .input   { @apply bg-white rounded-lg px-3 py-2 placeholder:text-slate-400 focus:ring-2 focus:ring-vs-accent/15; }
+.theme-light .label   { @apply text-[13px] font-medium text-vs-text normal-case tracking-normal mb-1.5; }
+.theme-light .table th { @apply bg-vs-panel/60 normal-case text-[12px] font-semibold tracking-normal py-2.5 first:rounded-l-lg last:rounded-r-lg border-b-0; }
+.theme-light .table td { @apply py-2.5; }
+.theme-light .pill-ok   { @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200; }
+.theme-light .pill-bad  { @apply bg-rose-50 text-rose-700 ring-1 ring-rose-200; }
+.theme-light .pill-warn { @apply bg-amber-50 text-amber-800 ring-1 ring-amber-200; }
+.theme-light .pill-info { @apply bg-blue-50 text-blue-700 ring-1 ring-blue-200; }
+.theme-light .pill-mute { @apply bg-slate-100 text-slate-600 ring-1 ring-slate-200; }
+.section-title { @apply flex items-center gap-2 text-[15px] font-semibold text-vs-accent; }
+.req::after { content: ' *'; @apply text-rose-500; }
+}
+
+/* Pages written for the dark theme use pale accent text; darken it here. */
+.theme-light .text-rose-300, .theme-light .text-rose-200 { @apply text-rose-700; }
+.theme-light .text-amber-200, .theme-light .text-amber-300 { @apply text-amber-700; }
+.theme-light .text-emerald-200 { @apply text-emerald-700; }
+.theme-light .text-sky-200 { @apply text-sky-700; }
+.theme-light .bg-emerald-900\/30 { @apply bg-emerald-50; }
+.theme-light .border-emerald-700 { @apply border-emerald-300; }
+

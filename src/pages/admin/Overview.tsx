@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from '../../lib/supabase'
-import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { buildSnapshot, mean, type Snapshot } from '../../lib/pipeline'
 import { POLICY } from '../../lib/policy'
 import SnapshotBar from '../../components/SnapshotBar'
 import {
-  CAMPUSES, GENDER_LABELS, RESIDENCE_LABELS, TERMS, termLabel,
-  type Application, type Campus, type Cycle, type ExceptionClaim, type Marks, type Position, type PositionApplication,
+  GENDER_LABELS, RESIDENCE_LABELS, TERMS, termLabel,
+  type Application, type Cycle, type ExceptionClaim, type Marks, type Position, type PositionApplication,
   type Round, type RoundResult, type StudentDocument, type StudentProfile, type StudentRecord,
 } from '../../lib/types'
 
@@ -27,9 +27,7 @@ const byEmail = <T extends { email: string }>(rows: T[]) => {
  * get their own campus (the database enforces this too).
  */
 export default function Overview() {
-  const { staff } = useAuth()
-  const fixed = staff.super ? null : staff.admin_campus
-  const [campus, setCampus] = useState<Campus | ''>(fixed ?? '')
+  const { campus } = useAdminCampus()
   const [batch, setBatch] = useState('')
   const [d, setD] = useState<Loaded | null>(null)
   const [loading, setLoading] = useState(false)
@@ -88,16 +86,13 @@ export default function Overview() {
     <div className="space-y-4">
       <div className="card flex flex-wrap items-end gap-3">
         <h1 className="text-lg font-semibold mr-auto">Student snapshot</h1>
-        <div><label className="label">Campus</label>
-          {fixed ? <p className="text-sm py-1">{fixed}</p> : (
-            <select className="input min-w-[10rem]" value={campus} onChange={e => setCampus(e.target.value as Campus | '')}>
-              <option value="">Choose campus…</option>{CAMPUSES.map(c => <option key={c}>{c}</option>)}</select>)}</div>
+        <div><span className="label">College</span><p className="text-sm py-1.5 font-medium">{campus || '—'}</p></div>
         <div><label className="label">Batch</label>
           <select className="input min-w-[10rem]" value={batch} onChange={e => setBatch(e.target.value)} disabled={!d}>
             <option value="">Choose batch…</option>{batches.map(b => <option key={b.batch}>{b.batch}</option>)}</select></div>
       </div>
       {err && <p className="text-sm text-rose-300">{err}</p>}
-      {!campus && <p className="text-sm text-vs-mute">Pick a campus to see its batches.</p>}
+      {!campus && <p className="text-sm text-vs-mute">Pick a college in the filter at the top to see its batches.</p>}
       {loading && <p className="text-sm text-vs-mute">Loading…</p>}
 
       {d && !loading && (

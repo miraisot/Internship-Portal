@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { PostCard } from '../student/Readiness'
 import { CAMPUSES, READINESS_LABELS, type Campus, type ReadinessPost } from '../../lib/types'
 
@@ -10,9 +11,10 @@ const blank = { kind: 'course' as ReadinessPost['kind'], title: '', body: '', li
 export default function AdminReadiness() {
   const { profile, staff } = useAuth()
   const fixedCampus = staff.super ? null : staff.admin_campus
+  const { campus: view, openTo } = useAdminCampus()
   const [posts, setPosts] = useState<ReadinessPost[]>([])
   const [form, setForm] = useState(blank)
-  const [campuses, setCampuses] = useState<Campus[]>(fixedCampus ? [fixedCampus] : [])
+  const [campuses, setCampuses] = useState<Campus[]>(fixedCampus ? [fixedCampus] : view ? [view] : [])
   const [err, setErr] = useState<string | null>(null)
 
   async function load() {
@@ -58,7 +60,7 @@ export default function AdminReadiness() {
         <div><button className="btn">Post</button></div>
       </form>
 
-      {posts.map(p => (
+      {posts.filter(p => openTo(p.campuses)).map(p => (
         <PostCard key={p.id} p={p} actions={<>
           <span className="pill-mute">{p.campuses.length ? p.campuses.join(', ') : 'All colleges'}{p.years.length ? ` · Year ${[...p.years].sort().join(', ')}` : ''}</span>
           {mine(p) && <button className="btn-sm" onClick={() => remove(p)}>Delete</button>}

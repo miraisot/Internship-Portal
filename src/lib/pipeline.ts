@@ -53,6 +53,17 @@ export function driveProgress(position: Position, application: PositionApplicati
   return { ...base, where: 'Applied', status: application.status === 'shortlisted' ? 'Shortlisted' : 'Rounds not announced yet', tone: 'info', active: true }
 }
 
+/** Dashboard bucket for one applicant: offered = selected, accepted = joined, out of a round or rejected = rejected. */
+export type Outcome = 'selected' | 'rejected' | 'joined' | 'process' | 'other'
+export function outcomeOf(d: DriveProgress): Outcome {
+  const s = d.application.status
+  if (s === 'accepted') return 'joined'
+  if (s === 'offered') return 'selected'
+  if (d.tone === 'bad') return 'rejected'
+  if (s === 'withdrawn' || !d.active) return 'other'
+  return 'process'
+}
+
 export interface Snapshot {
   eligible: boolean
   eligibleFor: string | null          // open cycle name the student can apply to

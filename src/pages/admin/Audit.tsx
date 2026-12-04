@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { useAuth } from '../../lib/auth'
-import CampusFilter from '../../components/CampusFilter'
-import type { AuditEntry, Campus } from '../../lib/types'
+import { useAdminCampus } from '../../lib/adminCampus'
+import type { AuditEntry } from '../../lib/types'
 
 const ENTITY_LABELS: Record<string, string> = {
   positions: 'Drive', rounds: 'Round', round_results: 'Round result', position_applications: 'Drive applicant',
@@ -27,14 +26,14 @@ function Changes({ e }: { e: AuditEntry }) {
 
 /** Read-only log of every admin change to the pipeline and approvals, and every export. */
 export default function Audit() {
-  const { staff } = useAuth()
   const [rows, setRows] = useState<AuditEntry[]>([])
   const [entity, setEntity] = useState('')
-  const [campus, setCampus] = useState<Campus | ''>('')
+  const { campus } = useAdminCampus()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
   const [err, setErr] = useState<string | null>(null)
 
+  useEffect(() => { setPage(0) }, [campus])
   useEffect(() => {
     let qy = supabase.from('ip_audit_log').select('*').order('at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1)
     if (entity) qy = qy.eq('entity', entity)
@@ -50,7 +49,6 @@ export default function Audit() {
         <input className="input max-w-xs" placeholder="Admin or student email" value={q} onChange={e => { setQ(e.target.value.replace(/[,()]/g, '')); setPage(0) }} />
         <select className="input max-w-[12rem]" value={entity} onChange={e => { setEntity(e.target.value); setPage(0) }}>
           <option value="">Everything</option>{Object.entries(ENTITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        {staff.super && <CampusFilter value={campus} onChange={v => { setCampus(v); setPage(0) }} />}
       </div>
       <p className="text-xs text-vs-mute">Every change an admin makes to the hiring pipeline, approvals and admin roles, and every export. Entries can't be edited or deleted.</p>
       {err && <p className="text-sm text-rose-300">{err}</p>}

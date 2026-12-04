@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabase'
+import { fetchAll, safeHref, supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { fmtDate } from '../../lib/useStudentData'
 import { EXCEPTION_LABELS, type ExceptionClaim } from '../../lib/types'
 import { addMonths, isoDate } from '../../lib/eligibility'
@@ -11,6 +12,13 @@ export default function AdminExceptions() {
   const [rows, setRows] = useState<ExceptionClaim[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<'pending' | 'all'>('pending')
+  const { studentInView } = useAdminCampus()
+  const [campusOf, setCampusOf] = useState<Map<string, string | null>>(new Map())
+  useEffect(() => {
+    fetchAll<{ email: string; campus: string | null }>((a, b) => supabase.from('ip_student_records').select('email, campus').range(a, b))
+      .then(rs => setCampusOf(new Map(rs.map(r => [r.email.toLowerCase(), r.campus])))).catch(() => {})
+  }, [])
+  const shown = rows.filter(x => studentInView(campusOf.get(x.email.toLowerCase())))
 
   async function load() {
     let qy = supabase.from('ip_exceptions').select('*').order('created_at', { ascending: false })
@@ -35,15 +43,15 @@ export default function AdminExceptions() {
         </select>
       </div>
       <p className="text-xs text-vs-mute">Check the certificate, and for maintainer and hackathon claims, that the organisation or hackathon is on the committee's approved list.</p>
-      {rows.length === 0 && <p className="text-sm text-vs-mute">Nothing here.</p>}
+      {shown.length === 0 && <p className="text-sm text-vs-mute">Nothing here.</p>}
       <div className="overflow-auto">
         <table className="table min-w-[800px]">
           <thead><tr><th>Student</th><th>Claim</th><th>Certificate</th><th>Decision</th></tr></thead>
-          <tbody>{rows.map(x => (
+          <tbody>{shown.map(x => (
             <tr key={x.id}>
               <td>{x.email}<div className="text-xs text-vs-mute">{fmtDate(x.created_at)}</div></td>
               <td>{EXCEPTION_LABELS[x.kind]}<div className="text-xs text-vs-mute">{x.detail}</div></td>
-              <td><a className="text-vs-accent" href={x.certificate_url} target="_blank" rel="noreferrer">Open</a>
+              <td><a className="text-vs-accent" href={safeHref(x.certificate_url)} target="_blank" rel="noreferrer">Open</a>
                 <div className={`text-xs ${x.certificate_date < cutoff ? 'text-rose-300' : 'text-vs-mute'}`}>{fmtDate(x.certificate_date)}{x.certificate_date < cutoff ? ' · older than 6 months' : ''}</div></td>
               <td>{x.status === 'pending' ? (
                 <div className="flex flex-wrap gap-2 items-center">

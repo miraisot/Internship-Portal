@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { parseStudentFile, templateCsv, TEMPLATE_COLUMNS, type ParseResult } from '../../lib/excel'
 import { checkEligibility } from '../../lib/eligibility'
 import { fmtDate } from '../../lib/useStudentData'
-import type { Application, Campus, ExceptionClaim, StudentRecord } from '../../lib/types'
-import CampusFilter from '../../components/CampusFilter'
+import type { Application, ExceptionClaim, StudentRecord } from '../../lib/types'
 import MarksImport from '../../components/MarksImport'
 import { fetchAll } from '../../lib/supabase'
 
 export default function Students() {
   const { profile, staff } = useAuth()
-  const [campus, setCampus] = useState<Campus | ''>('')
+  const { campus, studentInView } = useAdminCampus()
   const [records, setRecords] = useState<StudentRecord[]>([])
   const [apps, setApps] = useState<Application[]>([])
   const [excs, setExcs] = useState<ExceptionClaim[]>([])
@@ -71,7 +71,7 @@ export default function Students() {
     const res = checkEligibility(r, { applications: apps.filter(a => a.email.toLowerCase() === email), exceptions: excs.filter(x => x.email.toLowerCase() === email) })
     return { r, res }
   }).filter(({ r, res }) =>
-    (!campus || r.campus === campus) &&
+    studentInView(r.campus) &&
     (!q || `${r.email} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
     (only === 'all' || (only === 'eligible') === res.eligible)), [records, apps, excs, q, only, campus])
 
@@ -105,7 +105,6 @@ export default function Students() {
           <h2 className="font-semibold mr-2">Students ({records.length})</h2>
           <span className="pill-ok">{eligibleCount} eligible in view</span>
           <input className="input max-w-xs ml-auto" placeholder="Search email, name, UID" value={q} onChange={e => setQ(e.target.value)} />
-          {staff.super && <CampusFilter value={campus} onChange={setCampus} />}
           <select className="input max-w-[10rem]" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
             <option value="all">All</option><option value="eligible">Eligible</option><option value="not">Not eligible</option>
           </select>

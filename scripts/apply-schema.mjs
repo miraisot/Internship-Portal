@@ -1,38 +1,28 @@
-// Applies supabase/schema.sql to the Supabase database named in .env, in ONE
-// transaction, then reloads the API cache and checks the result through the
-// same connection. Safe to re-run (schema.sql is idempotent). If anything
-// fails, it rolls back and nothing changes.
+// Applies supabase/schema.sql to the Supabase database named in .env.
 //
 //   npm run db:apply
+//
+// Data comes first, so it:
+//   1. backs up every portal table (read-only) to backups/<time>/ — stops if that fails;
+//   2. applies schema.sql in ONE transaction (idempotent: safe to re-run);
+//   3. counts the rows of every portal table again inside that transaction and
+//      ROLLS BACK if any table would lose a row — the database is then unchanged.
 //
 // Needs SUPABASE_DB_URL in .env (Supabase dashboard → Connect → Session pooler).
 // Refuses to run if that database isn't the project in VITE_SUPABASE_URL.
 
 import { readFileSync } from 'node:fs'
-import pg from 'pg'
+import { backup, connect, countRows, env } from './db.mjs'
 
-const env = Object.fromEntries(
-  readFileSync('.env', 'utf8').split('\n')
-    .map(l => l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map(m => [m[1], m[2]]),
-)
-const fail = msg => { console.error(`\n✖ ${msg}`); process.exit(1) }
+const client = await connect()
 
-const url = env.SUPABASE_DB_URL || process.env.SUPABASE_DB_URL
-if (!url) fail('Add SUPABASE_DB_URL to .env (Supabase → Connect → Session pooler).')
-
-// Parse by hand so a password containing "@" or ":" still works.
-const m = url.match(/^postgres(?:ql)?:\/\/([^:]+):(.*)@([^@/:]+):(\d+)\/([^?]+)/)
-if (!m) fail('SUPABASE_DB_URL is not a postgresql://user:password@host:port/db URL.')
-const [, user, password, host, port, database] = m
-
-const apiRef = (env.VITE_SUPABASE_URL || '').match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1]
-const dbRef = user.split('.')[1] || host.split('.')[1]
-console.log(`Portal API project: ${apiRef ?? '(none)'}`)
-console.log(`Database project:   ${dbRef ?? '(unknown)'}  (${host})`)
-if (!apiRef || apiRef !== dbRef) fail('These are different projects. Fix .env so both point at the same Supabase project.')
-
-const client = new pg.Client({ user, password: decodeURIComponent(password), host, port: Number(port), database, ssl: { rejectUnauthorized: false } })
-await client.connect()
+let before
+try {
+  ({ counts: before } = await backup(client))
+} catch (e) {
+  console.error(`\n✖ Backup failed, nothing applied: ${e.message}`)
+  await client.end(); process.exit(1)
+}
 
 const SCHEMA = 'supabase/schema.sql'
 const sql = readFileSync(SCHEMA, 'utf8')
@@ -48,9 +38,17 @@ try {
        on conflict (email) do update set role = 'special', campus = null`, [e])
   }
   if (specials.length) console.log(`Special admins: ${specials.join(', ')}`)
+
+  // Data guard: no portal table may end up with fewer rows than before.
+  const after = await countRows(client)
+  const lost = Object.entries(before).filter(([t, n]) => (after[t] ?? 0) < n)
+  if (lost.length) {
+    throw new Error(`would remove rows (${lost.map(([t, n]) => `${t}: ${n} → ${after[t] ?? 'missing'}`).join(', ')})`)
+  }
+
   await client.query("notify pgrst, 'reload schema'")
   await client.query('commit')
-  console.log(`\nApplied ${SCHEMA} (committed) and asked the API to reload.`)
+  console.log(`\nApplied ${SCHEMA} (committed) and asked the API to reload. No rows were removed.`)
 } catch (e) {
   await client.query('rollback').catch(() => {})
   const line = e.position ? sql.slice(0, Number(e.position)).split('\n').length : null
@@ -67,5 +65,5 @@ const { rows } = await client.query(`
   union all select 'special admin', count(*)::int from public.ip_campus_admins where role = 'special'`)
 await client.end()
 for (const r of rows) console.log(`  ${r.kind}: ${r.n}`)
-console.log('\nExpected: table 16, function 21, campus column 1, special admin at least 1.')
+console.log('\nExpected: table 18, function 22, campus column 1, special admin at least 1.')
 if (!rows.find(r => r.kind === 'special admin')?.n) console.log('⚠ No special admin yet: set IP_SPECIAL_ADMINS in .env and re-run, or nobody can open the admin pages.')

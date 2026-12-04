@@ -1,0 +1,131 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { supabase } from '../../../lib/supabase'
+import { useAuth } from '../../../lib/auth'
+import { useAdminCampus } from '../../../lib/adminCampus'
+import { todayIso, usePlacementData } from '../../../lib/placementData'
+import { fmtDate } from '../../../lib/useStudentData'
+import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
+import { Icon } from '../../../components/icons'
+import { PageHeader, SchemaNotice, StatCard } from '../../../components/ui'
+
+const STAGE_PILL: Record<LeadStage, string> = {
+  new: 'pill-info', contacted: 'pill-mute', follow_up: 'pill-warn', interested: 'pill-ok',
+  drive_scheduled: 'pill-ok', not_interested: 'pill-bad', closed: 'pill-mute',
+}
+const OPEN = (l: HrLead) => l.lead_stage !== 'closed' && l.lead_stage !== 'not_interested'
+
+/** HR call details: companies the placement team is in touch with, for the college in the top bar. */
+export default function HrLeads() {
+  const { staff, canEditPipeline } = useAuth()
+  const { campus, inView } = useAdminCampus()
+  const { d, error, newSchemaMissing, reload } = usePlacementData()
+  const [q, setQ] = useState('')
+  const [stage, setStage] = useState<LeadStage | ''>('')
+  const [source, setSource] = useState<LeadSource | ''>('')
+  const [dueOnly, setDueOnly] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const today = todayIso()
+  const canEdit = (l: HrLead) => staff.super || (canEditPipeline && l.campus === staff.admin_campus)
+
+  const leads = useMemo(() => (d?.leads ?? []).filter(l => inView(l.campus)), [d, inView])
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return leads
+      .filter(l => !stage || l.lead_stage === stage)
+      .filter(l => !source || l.lead_source === source)
+      .filter(l => !dueOnly || (OPEN(l) && !!l.next_follow_up && l.next_follow_up <= today))
+      .filter(l => !needle || [l.company, l.hr_name, l.hr_mobile, l.hr_email, l.technology, l.coordinator, l.address].some(v => v.toLowerCase().includes(needle)))
+  }, [leads, q, stage, source, dueOnly, today])
+  const drivesOf = (id: string) => (d?.positions ?? []).filter(p => p.hr_lead_id === id).length
+
+  async function setLeadStage(l: HrLead, s: LeadStage) {
+    const { error } = await supabase.from('ip_hr_leads').update({ lead_stage: s, updated_at: new Date().toISOString() }).eq('id', l.id)
+    if (error) setErr(error.message); else { setErr(null); reload() }
+  }
+
+  if (error) return <p className="text-rose-300 text-sm">{error}</p>
+  if (!d) return <p className="text-vs-mute">Loading…</p>
+  if (newSchemaMissing) return <><PageHeader title="HR Call Details" icon="phone" /><SchemaNotice /></>
+
+  const month = today.slice(0, 7)
+  const due = leads.filter(l => OPEN(l) && l.next_follow_up && l.next_follow_up <= today)
+  return (
+    <div>
+      <PageHeader title="HR Call Details" icon="phone" sub={`${campus || 'All colleges'} · company leads and follow-ups`}>
+        {canEditPipeline && <Link to="/admin/hr-leads/new" className="btn inline-flex items-center gap-1.5"><Icon name="plus" />New HR lead</Link>}
+      </PageHeader>
+
+      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
+        <StatCard icon="phone" label="HR leads" value={leads.length} sub={`${leads.filter(l => l.lead_date.startsWith(month)).length} added this month`} />
+        <StatCard icon="check" tone="ok" label="Interested" value={leads.filter(l => l.lead_stage === 'interested').length} />
+        <StatCard icon="briefcase" label="Drive scheduled" value={leads.filter(l => l.lead_stage === 'drive_scheduled').length} />
+        <StatCard icon="alert" tone={due.length ? 'bad' : 'ok'} label="Follow-ups due" value={due.length}
+          sub={`${due.filter(l => l.next_follow_up! < today).length} overdue`} />
+      </div>
+
+      <section className="card">
+        <div className="flex flex-wrap gap-3 mb-4 items-center">
+          <div className="relative flex-1 min-w-[14rem] max-w-md">
+            <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-vs-mute" />
+            <input className="input !pl-9" placeholder="Search company, HR, mobile, technology…" value={q} onChange={e => setQ(e.target.value)} />
+          </div>
+          <select className="input !w-auto" value={stage} onChange={e => setStage(e.target.value as LeadStage | '')} aria-label="Lead stage">
+            <option value="">Every stage</option>
+            {Object.entries(LEAD_STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select className="input !w-auto" value={source} onChange={e => setSource(e.target.value as LeadSource | '')} aria-label="Lead source">
+            <option value="">Every source</option>
+            {Object.entries(LEAD_SOURCE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dueOnly} onChange={e => setDueOnly(e.target.checked)} />Follow-ups due</label>
+        </div>
+        {err && <p className="text-sm text-rose-300 mb-3">{err}</p>}
+
+        {rows.length === 0 ? (
+          <p className="text-sm text-vs-mute py-6 text-center">{leads.length ? 'No leads match these filters.' : 'No HR leads yet.'}</p>
+        ) : (
+          <div className="overflow-auto">
+            <table className="table min-w-[1000px]">
+              <thead><tr>
+                <th>Company</th><th>HR / contact</th><th>Source</th><th>Technology</th><th>Coordinator</th>
+                <th>Stage</th><th>Lead date</th><th>Next follow-up</th>{!campus && <th>College</th>}<th />
+              </tr></thead>
+              <tbody>{rows.map(l => {
+                const overdue = OPEN(l) && l.next_follow_up && l.next_follow_up < today
+                const dueToday = OPEN(l) && l.next_follow_up === today
+                const n = drivesOf(l.id)
+                return (
+                  <tr key={l.id} className="hover:bg-vs-panel/40">
+                    <td>
+                      <Link to={`/admin/hr-leads/${l.id}`} className="font-medium hover:text-vs-accent">{l.company}</Link>
+                      <div className="text-xs text-vs-mute max-w-[16rem] truncate" title={l.address}>{l.address || '—'}</div>
+                    </td>
+                    <td>{l.hr_name || '—'}<div className="text-xs text-vs-mute">{[l.hr_mobile, l.hr_email].filter(Boolean).join(' · ') || '—'}</div></td>
+                    <td>{LEAD_SOURCE_LABELS[l.lead_source]}</td>
+                    <td>{l.technology || <span className="text-vs-mute">—</span>}</td>
+                    <td>{l.coordinator || <span className="text-vs-mute">—</span>}</td>
+                    <td>{canEdit(l)
+                      ? <select className="input !py-1 !w-40 text-xs" value={l.lead_stage} onChange={e => setLeadStage(l, e.target.value as LeadStage)} aria-label={`Stage of ${l.company}`}>
+                          {Object.entries(LEAD_STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                      : <span className={STAGE_PILL[l.lead_stage]}>{LEAD_STAGE_LABELS[l.lead_stage]}</span>}</td>
+                    <td className="whitespace-nowrap">{fmtDate(l.lead_date)}</td>
+                    <td className="whitespace-nowrap">{l.next_follow_up
+                      ? <span className={overdue ? 'pill-bad' : dueToday ? 'pill-warn' : ''}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDate(l.next_follow_up)}</span>
+                      : <span className="text-vs-mute">—</span>}</td>
+                    {!campus && <td className="whitespace-nowrap">{l.campus}</td>}
+                    <td className="whitespace-nowrap text-right">
+                      {n > 0 && <span className="text-xs text-vs-mute mr-2">{n} drive{n > 1 ? 's' : ''}</span>}
+                      <Link to={`/admin/hr-leads/${l.id}`} className="btn-sm inline-flex items-center gap-1"><Icon name={canEdit(l) ? 'edit' : 'eye'} className="w-3.5 h-3.5" />{canEdit(l) ? 'Edit' : 'View'}</Link>
+                      {canEdit(l) && <Link to={`/admin/drives/new?lead=${l.id}`} className="btn-sm inline-flex items-center gap-1 ml-1.5"><Icon name="plus" className="w-3.5 h-3.5" />Drive</Link>}
+                    </td>
+                  </tr>
+                )
+              })}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

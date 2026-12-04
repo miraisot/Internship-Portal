@@ -51,6 +51,33 @@ Both apps use **the same Supabase project**:
   pulling scores go through checked database functions (`ip_list_projects`,
   `ip_push_assignments`, `ip_pull_scores`), still insert-only for Web-Evaluator.
 
+## Admin console
+
+- **Layout:** left sidebar, and one **college filter** in the top bar that every admin page
+  follows (remembered across pages). Special admins switch colleges; approved and college
+  admins are fixed to their own.
+- **Dashboard:** drives, candidates, selected (offer made), joined (offer accepted), rejected
+  (rejected or out of a round), success rate, monthly candidates, follow-ups due, coming up.
+- **HR Call Details** (`ip_hr_leads`): companies the team is talking to, lead source / stage,
+  coordinator and next follow-up. Special and approved admins edit; college admins read.
+- **Drive Details:** list, create / edit form and a page per drive (rounds, applicants, export).
+  Feedback, note and company rating live in `ip_position_notes`, which students can't read.
+- **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,
+  today, next 7 days, later, no date); the sidebar shows the overdue count. **Log call** adds a
+  dated line to the lead's remark (earlier remarks are kept) and sets the stage and next follow-up.
+- **Placed candidates:** students marked offered (Selected) or accepted (Joined), with CSV export.
+- **Reports:** CSV downloads (placed candidates, drive summary, candidate pipeline, company-wise,
+  college summary, HR leads, follow-ups due) for the college in the top bar. Every download is
+  written to the audit log first; student mobile numbers and addresses are never included.
+
+## Database changes and your data
+
+`npm run db:apply` protects existing data: it first copies every `ip_*` table to
+`backups/<time>/` (read-only; `npm run db:backup` does just this), then applies
+`schema.sql` in one transaction and **rolls back if any table would lose a row**.
+`schema.sql` only adds tables, columns, functions and policies. `backups/` holds student
+personal data: it is git-ignored; keep it private.
+
 ## Setup
 
 1. In the Supabase SQL editor of the Web-Evaluator project, run `supabase/schema.sql`

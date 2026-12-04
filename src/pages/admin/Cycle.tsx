@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { supabase } from '../../lib/supabase'
+import { safeHref, supabase } from '../../lib/supabase'
 import { interviewResult, isoDate, poolWindow, testsResult } from '../../lib/eligibility'
 import { listWebEvalProjects, pullScores, pushAssignments } from '../../lib/webEval'
 import { fmtDateTime } from '../../lib/useStudentData'
@@ -192,10 +192,10 @@ function ApplicantRow({ app, onSaved }: { app: Application; onSaved: () => void 
         <div className="space-y-3 pt-2">
           <div className="flex flex-wrap gap-3 text-xs">
             <button className="text-vs-accent" onClick={openResume} disabled={!a.resume_url}>Resume (PDF)</button>
-            <a className="text-vs-accent" href={a.webdev_project_repo} target="_blank" rel="noreferrer">Web Dev repo</a>
-            <a className="text-vs-accent" href={a.webdev_project_live} target="_blank" rel="noreferrer">Web Dev live</a>
-            <a className="text-vs-accent" href={a.agentic_project_repo} target="_blank" rel="noreferrer">Agentic repo</a>
-            <a className="text-vs-accent" href={a.agentic_project_live} target="_blank" rel="noreferrer">Agentic live</a>
+            <a className="text-vs-accent" href={safeHref(a.webdev_project_repo)} target="_blank" rel="noreferrer">Web Dev repo</a>
+            <a className="text-vs-accent" href={safeHref(a.webdev_project_live)} target="_blank" rel="noreferrer">Web Dev live</a>
+            <a className="text-vs-accent" href={safeHref(a.agentic_project_repo)} target="_blank" rel="noreferrer">Agentic repo</a>
+            <a className="text-vs-accent" href={safeHref(a.agentic_project_live)} target="_blank" rel="noreferrer">Agentic live</a>
           </div>
           <table className="text-xs">
             <thead><tr className="text-vs-mute"><th className="text-left pr-3"></th><th className="pr-2">Test %</th><th className="pr-2">DSA %</th><th className="pr-2">Project</th><th className="pr-2">Resume</th><th>Comm.</th></tr></thead>

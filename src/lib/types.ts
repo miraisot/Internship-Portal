@@ -110,7 +110,70 @@ export interface Position {
   max_backlogs: number | null
   batches: string[]           // empty = any batch
   stipend_amount: number | null
+  hr_lead_id?: string | null
+  interview_date?: string | null
+  technology?: string
+  openings?: number | null
+  experience?: string
+  qualification?: string
+  mode?: DriveMode
+  drive_stage?: DriveStage
+  coordinator?: string
   created_at: string
+}
+
+export type DriveMode = 'campus' | 'virtual' | 'off_campus'
+export const DRIVE_MODE_LABELS: Record<DriveMode, string> = { campus: 'Campus', virtual: 'Virtual', off_campus: 'Off-campus' }
+export type DriveStage = 'planned' | 'scheduled' | 'ongoing' | 'completed' | 'cancelled'
+export const DRIVE_STAGE_LABELS: Record<DriveStage, string> = {
+  planned: 'Planned', scheduled: 'Scheduled', ongoing: 'Ongoing', completed: 'Completed', cancelled: 'Cancelled',
+}
+export type CompanyRating = '' | 'good' | 'average' | 'poor'
+export const COMPANY_RATING_LABELS: Record<Exclude<CompanyRating, ''>, string> = { good: 'Good company', average: 'Average', poor: 'Not recommended' }
+
+/** Staff-only notes on a drive (never readable by students). */
+export interface PositionNotes {
+  position_id: string
+  company_rating: CompanyRating
+  video_testimonial: boolean
+  feedback: string
+  note: string
+}
+
+export const TECHNOLOGIES = [
+  'Web Development (MERN)', 'Full Stack Java', 'Python / Django', 'Data Science / AI-ML', 'Agentic AI',
+  'Android / Flutter', 'UI / UX Design', 'DevOps / Cloud', 'QA / Testing', 'Digital Marketing', 'Other',
+] as const
+
+export type LeadSource = 'linkedin' | 'referral' | 'cold_call' | 'job_portal' | 'email' | 'website' | 'alumni' | 'walk_in' | 'other'
+export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
+  linkedin: 'LinkedIn', referral: 'Referral', cold_call: 'Cold call', job_portal: 'Job portal', email: 'Email',
+  website: 'Company website', alumni: 'Alumni', walk_in: 'Walk-in', other: 'Other',
+}
+export type LeadStage = 'new' | 'contacted' | 'follow_up' | 'interested' | 'drive_scheduled' | 'not_interested' | 'closed'
+export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
+  new: 'New', contacted: 'Contacted', follow_up: 'Follow-up', interested: 'Interested',
+  drive_scheduled: 'Drive scheduled', not_interested: 'Not interested', closed: 'Closed',
+}
+
+/** HR call details: a company the placement team is in touch with. */
+export interface HrLead {
+  id: string
+  campus: Campus
+  company: string
+  hr_name: string
+  hr_mobile: string
+  hr_email: string
+  address: string
+  lead_source: LeadSource
+  technology: string
+  coordinator: string
+  lead_stage: LeadStage
+  lead_date: string
+  next_follow_up: string | null
+  remark: string
+  created_at: string
+  updated_at: string
 }
 
 export type AdminRole = 'special' | 'approved' | 'college'

@@ -5,15 +5,15 @@ import { fmtDateTime } from '../../lib/useStudentData'
 import { POLICY } from '../../lib/policy'
 import { CAMPUSES, type Campus, type Cycle } from '../../lib/types'
 import { useAuth } from '../../lib/auth'
-import CampusFilter from '../../components/CampusFilter'
+import { useAdminCampus } from '../../lib/adminCampus'
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 
 export default function Cycles() {
   const { staff } = useAuth()
   const fixedCampus = staff.super ? null : staff.admin_campus
-  const [view, setView] = useState<Campus | ''>('')
-  const [campus, setCampus] = useState<Campus | ''>(fixedCampus ?? '')
+  const { campus: view } = useAdminCampus()
+  const [campus, setCampus] = useState<Campus | ''>(fixedCampus ?? view)
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [form, setForm] = useState({ name: '', apply_until: '', test_starts_at: '', test_ends_at: '' })
@@ -57,7 +57,6 @@ export default function Cycles() {
       <section className="card">
         <div className="flex items-center gap-2 mb-3">
           <h1 className="text-lg font-semibold">Selection cycles</h1>
-          {staff.super && <span className="ml-auto"><CampusFilter value={view} onChange={setView} /></span>}
         </div>
         <table className="table">
           <thead><tr><th>Cycle</th><th>College</th><th>Applications close</th><th>Tests</th><th>Applicants</th><th>Status</th></tr></thead>

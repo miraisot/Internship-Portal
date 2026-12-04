@@ -6,6 +6,8 @@ dist/
 !.env.example
 .claude/settings.local.json
 .DS_Store
+# Database backups (student personal data)
+backups/
 # Student data exports
 *.xlsx
 !templates/*.xlsx

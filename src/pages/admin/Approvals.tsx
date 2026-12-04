@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll, openFile } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useAdminCampus } from '../../lib/adminCampus'
 import { fmtDate } from '../../lib/useStudentData'
 import { StatusPill } from '../student/Profile'
-import CampusFilter from '../../components/CampusFilter'
 import {
   GENDER_LABELS, RESIDENCE_LABELS, termLabel,
-  type Campus, type Marks, type ReviewStatus, type StudentDocument, type StudentProfile, type StudentRecord,
+  type Marks, type ReviewStatus, type StudentDocument, type StudentProfile, type StudentRecord,
 } from '../../lib/types'
 
 type Tab = 'documents' | 'marks' | 'profiles'
@@ -14,10 +14,10 @@ type Who = Pick<StudentRecord, 'email' | 'name' | 'uid' | 'campus' | 'batch'>
 
 /** Resume, certificate, Class 10/12 marks and personal-info approvals. Every decision is audit-logged. */
 export default function Approvals() {
-  const { profile, staff } = useAuth()
+  const { profile } = useAuth()
   const [tab, setTab] = useState<Tab>('documents')
   const [onlyPending, setOnlyPending] = useState(true)
-  const [campus, setCampus] = useState<Campus | ''>('')
+  const { campus, studentInView } = useAdminCampus()
   const [people, setPeople] = useState<Map<string, Who>>(new Map())
   const [docs, setDocs] = useState<StudentDocument[]>([])
   const [marks, setMarks] = useState<Marks[]>([])
@@ -38,7 +38,7 @@ export default function Approvals() {
   }
   useEffect(() => { load() }, [])
 
-  const inView = (email: string) => !campus || people.get(email.toLowerCase())?.campus === campus
+  const inView = (email: string) => studentInView(people.get(email.toLowerCase())?.campus)
   const status = (s: ReviewStatus) => !onlyPending || s === 'pending'
   const shownDocs = useMemo(() => docs.filter(d => inView(d.email) && status(d.status)), [docs, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownMarks = useMemo(() => marks.filter(d => inView(d.email) && status(d.status)), [marks, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +84,6 @@ export default function Approvals() {
           </button>
         ))}
         <div className="ml-auto flex gap-2">
-          {staff.super && <CampusFilter value={campus} onChange={setCampus} />}
           <select className="input max-w-[10rem]" value={onlyPending ? 'p' : 'a'} onChange={e => setOnlyPending(e.target.value === 'p')}>
             <option value="p">Pending</option><option value="a">All</option></select>
         </div>
