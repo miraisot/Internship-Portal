@@ -3,16 +3,13 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { fmtDateTime } from '../../lib/useStudentData'
 import { POLICY } from '../../lib/policy'
-import { CAMPUSES, type Campus, type Cycle } from '../../lib/types'
-import { useAuth } from '../../lib/auth'
+import { type Campus, type Cycle } from '../../lib/types'
 import { useAdminCampus } from '../../lib/adminCampus'
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 
 export default function Cycles() {
-  const { staff } = useAuth()
-  const fixedCampus = staff.super ? null : staff.admin_campus
-  const { campus: view } = useAdminCampus()
+  const { campus: view, fixed: fixedCampus, colleges } = useAdminCampus()
   const [campus, setCampus] = useState<Campus | ''>(fixedCampus ?? view)
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -77,7 +74,7 @@ export default function Cycles() {
         <div className="sm:col-span-4"><label className="label">College</label>
           {fixedCampus ? <p className="text-sm">{fixedCampus}</p> : (
             <select className="input max-w-[12rem]" value={campus} onChange={e => setCampus(e.target.value as Campus | '')} required>
-              <option value="">Choose…</option>{CAMPUSES.map(c => <option key={c}>{c}</option>)}
+              <option value="">Choose…</option>{colleges.map(c => <option key={c}>{c}</option>)}
             </select>)}
         </div>
         <div><label className="label">Name</label><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required /></div>

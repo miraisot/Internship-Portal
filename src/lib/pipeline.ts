@@ -38,18 +38,21 @@ export function driveProgress(position: Position, application: PositionApplicati
   if (application.status === 'rejected') return { ...base, where: n ? `${n} rounds` : 'Applied', status: 'Not selected', tone: 'bad', active: false }
   if (application.status === 'withdrawn') return { ...base, where: 'Withdrawn', status: 'Withdrawn', tone: 'mute', active: false }
 
+  // A cancelled drive stops like a company closing hiring
+  const stopped = position.hiring_status === 'closed' || position.drive_stage === 'cancelled'
+  const stopText = position.drive_stage === 'cancelled' ? 'Drive cancelled' : 'Company closed hiring'
+
   // Walk the rounds in order
   for (let i = 0; i < n; i++) {
     const res = results[rounds[i].id]?.result ?? 'pending'
     if (res === 'not_shortlisted') return { ...base, where: roundName(i), status: 'Not shortlisted', tone: 'bad', active: false }
     if (res === 'absent') return { ...base, where: roundName(i), status: 'Absent', tone: 'bad', active: false }
     if (res === 'pending') {
-      const closed = position.hiring_status === 'closed'
-      return { ...base, where: roundName(i), status: closed ? 'Company closed hiring' : i === 0 ? 'Awaiting round 1' : `Shortlisted for round ${i + 1}`, tone: closed ? 'mute' : 'info', active: !closed }
+      return { ...base, where: roundName(i), status: stopped ? stopText : i === 0 ? 'Awaiting round 1' : `Shortlisted for round ${i + 1}`, tone: stopped ? 'mute' : 'info', active: !stopped }
     }
   }
-  if (n > 0) return { ...base, where: `All ${n} rounds cleared`, status: 'Awaiting offer', tone: 'ok', active: position.hiring_status === 'active' }
-  if (position.hiring_status === 'closed') return { ...base, where: 'Applied', status: 'Company closed hiring', tone: 'mute', active: false }
+  if (n > 0) return { ...base, where: `All ${n} rounds cleared`, status: 'Awaiting offer', tone: 'ok', active: !stopped }
+  if (stopped) return { ...base, where: 'Applied', status: stopText, tone: 'mute', active: false }
   return { ...base, where: 'Applied', status: application.status === 'shortlisted' ? 'Shortlisted' : 'Rounds not announced yet', tone: 'info', active: true }
 }
 

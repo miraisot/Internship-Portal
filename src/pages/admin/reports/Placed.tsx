@@ -13,7 +13,7 @@ type Show = '' | 'joined' | 'selected'
 /** Students with an offer: Joined (offer accepted) and Selected (offer made), for the college in the top bar. */
 export default function Placed() {
   const scope = useAdminCampus()
-  const { campus } = scope
+  const { campus, allLabel } = scope
   const { d, error } = usePlacementData()
   const [q, setQ] = useState('')
   const [show, setShow] = useState<Show>('')
@@ -43,13 +43,13 @@ export default function Placed() {
   const filtered = rows.length !== placed.length
   async function exportCsv() {
     setBusy(true)
-    setErr(await exportReport('placed-candidates', filtered ? 'Placed candidates (filtered)' : 'Placed candidates', campus, placedTable(rows)))
+    setErr(await exportReport('placed-candidates', filtered ? 'Placed candidates (filtered)' : 'Placed candidates', campus || allLabel, placedTable(rows)))
     setBusy(false)
   }
 
   return (
     <div>
-      <PageHeader title="Placed candidates" icon="award" sub={`${campus || 'All colleges'} · offers made and accepted`}>
+      <PageHeader title="Placed candidates" icon="award" sub={`${campus || allLabel} · offers made and accepted`}>
         <button className="btn inline-flex items-center gap-1.5" onClick={exportCsv} disabled={busy || !rows.length}>
           <Icon name="file" />{busy ? 'Exporting…' : `Export CSV${filtered ? ` (${rows.length})` : ''}`}
         </button>

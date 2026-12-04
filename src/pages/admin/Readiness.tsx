@@ -2,16 +2,16 @@ import { FormEvent, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { useAdminCampus } from '../../lib/adminCampus'
+import { canEditPostFor } from '../../lib/access'
 import { PostCard } from '../student/Readiness'
-import { CAMPUSES, READINESS_LABELS, type Campus, type ReadinessPost } from '../../lib/types'
+import { READINESS_LABELS, type Campus, type ReadinessPost } from '../../lib/types'
 
 const blank = { kind: 'course' as ReadinessPost['kind'], title: '', body: '', link: '', years: [] as number[] }
 
 /** Courses, eligibility criteria and announcements for students. */
 export default function AdminReadiness() {
   const { profile, staff } = useAuth()
-  const fixedCampus = staff.super ? null : staff.admin_campus
-  const { campus: view, openTo } = useAdminCampus()
+  const { campus: view, openTo, fixed: fixedCampus, colleges } = useAdminCampus()
   const [posts, setPosts] = useState<ReadinessPost[]>([])
   const [form, setForm] = useState(blank)
   const [campuses, setCampuses] = useState<Campus[]>(fixedCampus ? [fixedCampus] : view ? [view] : [])
@@ -34,7 +34,7 @@ export default function AdminReadiness() {
     const { error } = await supabase.from('ip_readiness_posts').delete().eq('id', p.id)
     if (error) setErr(error.message); load()
   }
-  const mine = (p: ReadinessPost) => staff.super || (p.campuses.length === 1 && p.campuses[0] === staff.admin_campus)
+  const mine = (p: ReadinessPost) => canEditPostFor(staff, p.campuses)
 
   return (
     <div className="space-y-6">
@@ -52,9 +52,9 @@ export default function AdminReadiness() {
           ))}</div></div>
         <div className="sm:col-span-2"><label className="label">For colleges</label>
           {fixedCampus ? <p className="text-sm">{fixedCampus}</p> : (
-            <div className="flex flex-wrap gap-3 text-sm">{CAMPUSES.map(c => (
+            <div className="flex flex-wrap gap-3 text-sm">{colleges.map(c => (
               <label key={c} className="flex gap-1 items-center"><input type="checkbox" checked={campuses.includes(c)} onChange={e => setCampuses(e.target.checked ? [...campuses, c] : campuses.filter(x => x !== c))} />{c}</label>
-            ))}<span className="text-xs text-vs-mute">{campuses.length ? '' : 'None ticked = all colleges'}</span></div>)}
+            ))}<span className="text-xs text-vs-mute">{campuses.length ? '' : staff.super ? 'None ticked = all colleges' : 'Tick at least one'}</span></div>)}
         </div>
         {err && <p className="sm:col-span-3 text-sm text-rose-300">{err}</p>}
         <div><button className="btn">Post</button></div>

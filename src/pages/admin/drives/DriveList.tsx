@@ -13,7 +13,7 @@ import { StagePill, campusLabel, useCanEditDrive } from './shared'
 /** Company drives for the college picked in the top bar. */
 export default function DriveList() {
   const { canEditPipeline } = useAuth()
-  const { campus, openTo, studentInView } = useAdminCampus()
+  const { campus, openTo, studentInView, allLabel } = useAdminCampus()
   const { d, error, newSchemaMissing, campusOf } = usePlacementData()
   const canEdit = useCanEditDrive()
   const [q, setQ] = useState('')
@@ -41,7 +41,7 @@ export default function DriveList() {
   return (
     <div>
       {newSchemaMissing && <SchemaNotice />}
-      <PageHeader title="Drive Details" icon="briefcase" sub={`${rows.length} drives · ${campus || 'All colleges'}`}>
+      <PageHeader title="Drive Details" icon="briefcase" sub={`${rows.length} drives · ${campus || allLabel}`}>
         {canEditPipeline && <Link to="/admin/drives/new" className="btn inline-flex items-center gap-1.5"><Icon name="plus" />Create drive</Link>}
       </PageHeader>
 

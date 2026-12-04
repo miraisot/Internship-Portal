@@ -1,19 +1,16 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from '../../lib/supabase'
-import { useAuth } from '../../lib/auth'
 import { useAdminCampus } from '../../lib/adminCampus'
 import { fmtDate } from '../../lib/useStudentData'
 import { mean } from '../../lib/pipeline'
-import { CAMPUSES, type Assessment, type AssessmentScore, type Campus, type StudentRecord } from '../../lib/types'
+import { type Assessment, type AssessmentScore, type Campus, type StudentRecord } from '../../lib/types'
 
 /** Placement skilling assessments: create one, then enter marks for its students. */
 export default function AdminAssessments() {
-  const { staff } = useAuth()
-  const fixedCampus = staff.super ? null : staff.admin_campus
-  const { campus: view } = useAdminCampus()
+  const { campus: view, fixed: fixedCampus, colleges } = useAdminCampus()
   const [list, setList] = useState<Assessment[]>([])
   const [records, setRecords] = useState<Pick<StudentRecord, 'email' | 'name' | 'uid' | 'campus' | 'batch'>[]>([])
-  const [form, setForm] = useState({ name: '', category: '', max_marks: '100', held_on: '', campus: (fixedCampus ?? (view || 'Hi-Tech')) as Campus, batch: '' })
+  const [form, setForm] = useState({ name: '', category: '', max_marks: '100', held_on: '', campus: (fixedCampus ?? (view || colleges[0] || 'Hi-Tech')) as Campus, batch: '' })
   const [sel, setSel] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -48,7 +45,7 @@ export default function AdminAssessments() {
         <div><label className="label">Date</label><input className="input" type="date" value={form.held_on} onChange={e => setForm({ ...form, held_on: e.target.value })} /></div>
         <div><label className="label">College</label>
           {fixedCampus ? <p className="text-sm py-1">{fixedCampus}</p> : (
-            <select className="input" value={form.campus} onChange={e => setForm({ ...form, campus: e.target.value as Campus, batch: '' })}>{CAMPUSES.map(c => <option key={c}>{c}</option>)}</select>)}</div>
+            <select className="input" value={form.campus} onChange={e => setForm({ ...form, campus: e.target.value as Campus, batch: '' })}>{colleges.map(c => <option key={c}>{c}</option>)}</select>)}</div>
         <div><label className="label">Batch</label>
           <select className="input" value={form.batch} onChange={e => setForm({ ...form, batch: e.target.value })}>
             <option value="">All batches</option>{batches.map(b => <option key={b}>{b}</option>)}</select></div>

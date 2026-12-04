@@ -4,7 +4,6 @@ import { todayIso, usePlacementData } from '../../../lib/placementData'
 import {
   collegeTable, companyTable, driveSummaryTable, followUpsTable, leadsTable, pipelineTable, placedTable, scoped, type Table,
 } from '../../../lib/reports'
-import { CAMPUSES } from '../../../lib/types'
 import { Icon, type IconName } from '../../../components/icons'
 import { PageHeader, SchemaNotice } from '../../../components/ui'
 import { exportReport } from './exportReport'
@@ -14,7 +13,7 @@ interface Report { key: string; title: string; about: string; icon: IconName; ta
 /** CSV downloads for the college in the top bar. Every download is recorded in the audit log. */
 export default function Reports() {
   const scope = useAdminCampus()
-  const { campus } = scope
+  const { campus, allLabel } = scope
   const { d, error, newSchemaMissing } = usePlacementData()
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ key: string; text: string; bad: boolean } | null>(null)
@@ -33,7 +32,7 @@ export default function Reports() {
       { key: 'company-selections', icon: 'building', title: 'Company-wise selections', about: 'Drives, applicants, selected, joined and success rate per company.',
         table: companyTable(s.positions, s.applicants) },
       { key: 'college-summary', icon: 'chart', title: 'College summary', about: 'Students on record, students who applied and students with an offer, per college.',
-        table: collegeTable(d, s.positions, s.applicants, campus ? [campus] : CAMPUSES) },
+        table: collegeTable(d, s.positions, s.applicants, campus ? [campus] : scope.colleges) },
       { key: 'hr-leads', icon: 'phone', title: 'HR call details', about: 'All HR leads with contact, source, stage, follow-up date and remarks.',
         table: leadsTable(s.leads, today), needsLeads: true },
       { key: 'follow-ups-due', icon: 'alert', title: 'Follow-ups due', about: 'Open leads whose follow-up date is today or has passed, most late first.',
@@ -46,14 +45,14 @@ export default function Reports() {
 
   async function run(r: Report) {
     setBusy(r.key); setMsg(null)
-    const err = await exportReport(r.key, r.title, campus, r.table)
+    const err = await exportReport(r.key, r.title, campus || allLabel, r.table)
     setMsg({ key: r.key, text: err ?? `Downloaded ${r.table.rows.length} row${r.table.rows.length === 1 ? '' : 's'}.`, bad: !!err })
     setBusy(null)
   }
 
   return (
     <div>
-      <PageHeader title="Reports" icon="file" sub={`${campus || 'All colleges'} · CSV downloads (open in Excel or Google Sheets)`} />
+      <PageHeader title="Reports" icon="file" sub={`${campus || allLabel} · CSV downloads (open in Excel or Google Sheets)`} />
       {newSchemaMissing && <SchemaNotice />}
       <p className="text-sm text-vs-mute mb-4 flex items-center gap-2">
         <Icon name="shield" className="w-4 h-4 shrink-0" />

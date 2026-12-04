@@ -30,13 +30,18 @@ Both apps use **the same Supabase project**:
   their Web-Evaluator profile, then the Web-Evaluator roster. Students with no college
   can't apply.
 - **Cycles** belong to one college. Students only see and apply to their own college's cycles.
-- **Positions** are open to the colleges ticked when posting (none ticked = all colleges).
+- **Positions** are open to the colleges ticked when posting. Only special admins may leave
+  none ticked (= all colleges); other admins tick one or more of their own colleges.
 - **Admins (3 levels, all in `ip_campus_admins`):**
   - **Special admin** – every college; manages the **Admins** page.
-  - **Approved admin** – one college; everything a college admin does **plus** editing the
+  - **Approved admin** – one or more colleges; everything a college admin does **plus** editing the
     hiring pipeline (drives, rounds, round results, applicant status).
-  - **College admin** – one college; records, approvals, exceptions, cycles, readiness,
+  - **College admin** – one or more colleges; records, approvals, exceptions, cycles, readiness,
     assessments. The hiring pipeline is view-only.
+  - An admin's colleges are stored in `ip_campus_admins.campuses` (`campus` keeps the first, for
+    older code). Admins with two or more colleges get the college switcher in the top bar, with
+    "All my colleges". They can edit a drive or readiness post only if every college it is open
+    to is one of theirs. To change an admin's colleges: **Admins → Edit** on their row.
   - **Web-Evaluator admins (`profiles.role = 'admin'`) get no portal access** unless added here.
     Add the first special admin once, either with `IP_SPECIAL_ADMINS=you@college.edu` in `.env`
     before `npm run db:apply`, or in the SQL editor:

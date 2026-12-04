@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useStudentData, fmtDate, fmtDateTime } from '../../lib/useStudentData'
 import { driveProgress, type DriveProgress } from '../../lib/pipeline'
-import { ROUND_KIND_LABELS, ROUND_RESULT_LABELS, type Position, type RoundResultValue } from '../../lib/types'
+import { DRIVE_MODE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS, type Position, type RoundResultValue } from '../../lib/types'
 
 const pill: Record<DriveProgress['tone'], string> = { ok: 'pill-ok', bad: 'pill-bad', info: 'pill-info', warn: 'pill-warn', mute: 'pill-mute' }
 const resPill: Record<RoundResultValue, string> = { pending: 'pill-mute', shortlisted: 'pill-ok', not_shortlisted: 'pill-bad', absent: 'pill-bad' }
@@ -18,12 +18,15 @@ export default function Drives() {
     const p = positions.find(x => x.id === pa.position_id)
     return p ? driveProgress(p, pa, rounds, results) : null
   }).filter((d): d is DriveProgress => !!d)
-  const open = positions.filter(p => p.status === 'open' && p.hiring_status === 'active' && !positionApps.some(a => a.position_id === p.id))
+  const ended = (p: Position) => p.drive_stage === 'cancelled' || p.drive_stage === 'completed'
+  const open = positions.filter(p => p.status === 'open' && p.hiring_status === 'active' && !ended(p) && !positionApps.some(a => a.position_id === p.id))
 
-  /** Why this student can't apply, or null if they can. */
+  /** Why this student can't apply, or null if they can. Same rule as the database:
+   *  talent-pool students may apply to any open drive; others need its criteria. */
   function blocker(p: Position): string | null {
     if (p.apply_by && p.apply_by < today) return 'Applications closed'
-    if (p.pool_only) return inPool ? null : 'Talent pool students only'
+    if (inPool) return null
+    if (p.pool_only) return 'Talent pool students only'
     if (p.min_cgpa != null && (record?.cgpa ?? 0) < p.min_cgpa) return `Needs CGPA ${p.min_cgpa}+`
     if (p.max_backlogs != null && (record?.backlogs ?? 0) > p.max_backlogs) return `Max ${p.max_backlogs} backlogs`
     if (p.batches.length && !p.batches.includes(record?.batch ?? '')) return `Batches ${p.batches.join(', ')} only`
@@ -47,6 +50,7 @@ export default function Drives() {
               <div><h2 className="font-semibold">{d.position.company}</h2><p className="text-sm text-vs-mute">{d.position.role}</p></div>
               <span className={`${pill[d.tone]} ml-auto`}>{d.status}</span>
               {d.position.hiring_status === 'closed' && <span className="pill-mute">Hiring closed</span>}
+              {d.position.drive_stage === 'cancelled' && <span className="pill-bad">Drive cancelled</span>}
             </div>
             <p className="text-xs text-vs-mute">{d.where} · {d.rounds.length} round{d.rounds.length === 1 ? '' : 's'} · applied {fmtDate(d.application.created_at)}</p>
             {d.rounds.length > 0 && (
@@ -83,6 +87,7 @@ export default function Drives() {
               <article key={p.id} className="card space-y-2">
                 <div><h3 className="font-semibold">{p.role}</h3><p className="text-sm text-vs-mute">{p.company}</p></div>
                 <p className="text-xs text-vs-mute">{[p.location, p.stipend, p.apply_by && `Apply by ${fmtDate(p.apply_by)}`, nRounds && `${nRounds} rounds`].filter(Boolean).join(' · ')}</p>
+                <DriveDetails p={p} />
                 <p className="text-xs">{[
                   p.pool_only ? 'Talent pool only' : 'Open to eligible students',
                   p.min_cgpa != null && `CGPA ${p.min_cgpa}+`,
@@ -100,5 +105,23 @@ export default function Drives() {
         </div>
       </section>
     </div>
+  )
+}
+
+/** Drive details the placement team fills in (only the ones that are set). */
+function DriveDetails({ p }: { p: Position }) {
+  const rows: [string, string][] = [
+    ['Interview date', p.interview_date ? fmtDate(p.interview_date) : ''],
+    ['Mode', p.mode ? DRIVE_MODE_LABELS[p.mode] : ''],
+    ['Technology', p.technology ?? ''],
+    ['Openings', p.openings != null ? String(p.openings) : ''],
+    ['Qualification', p.qualification ?? ''],
+    ['Experience', p.experience ?? ''],
+  ].filter((r): r is [string, string] => !!r[1])
+  if (!rows.length) return null
+  return (
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+      {rows.map(([k, v]) => <div key={k}><dt className="text-vs-mute inline">{k}: </dt><dd className="inline">{v}</dd></div>)}
+    </dl>
   )
 }

@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import type { Profile, Staff } from './types'
+import { staffFromWhoami } from './access'
 
 interface AuthCtx {
   session: Session | null
   profile: Profile | null
-  /** super = special admin (all colleges); role = portal admin level; admin_campus = their college; campus = own college as a student */
+  /** super = special admin (all colleges); role = portal admin level; admin_campuses = their colleges; campus = own college as a student */
   staff: Staff
   isStaff: boolean
   /** May edit the hiring pipeline (special or approved admin) */
@@ -15,7 +16,7 @@ interface AuthCtx {
   signOut: () => Promise<void>
 }
 
-const NO_STAFF: Staff = { super: false, role: null, admin_campus: null, campus: null }
+const NO_STAFF: Staff = staffFromWhoami(null)
 const Ctx = createContext<AuthCtx>({ session: null, profile: null, staff: NO_STAFF, isStaff: false, canEditPipeline: false, loading: true, signOut: async () => {} })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -48,15 +49,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(prof)
       // Portal admin rights come only from ip_campus_admins (via ip_whoami).
       // Web-Evaluator admins (profiles.role = 'admin') are NOT portal admins.
-      setStaff({ ...NO_STAFF, ...((w.data as Partial<Staff> | null) ?? {}) })
+      setStaff(staffFromWhoami(w.data as Partial<Staff> | null))
       setLoading(false)
     })
   }, [session])
 
   async function signOut() { await supabase.auth.signOut() }
 
-  const isStaff = staff.super || !!staff.admin_campus
-  const canEditPipeline = staff.super || (staff.role === 'approved' && !!staff.admin_campus)
+  const isStaff = staff.super || staff.admin_campuses.length > 0
+  /** May edit the hiring pipeline in at least one college; per college use canEditPipelineIn */
+  const canEditPipeline = staff.super || (staff.role === 'approved' && staff.admin_campuses.length > 0)
   return <Ctx.Provider value={{ session, profile, staff, isStaff, canEditPipeline, loading, signOut }}>{children}</Ctx.Provider>
 }
 
