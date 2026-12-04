@@ -6,7 +6,7 @@ import { localIso } from '../../lib/crm'
 import { AREA_LABELS, auditCsv, describe, rowName, type AuditRow } from '../../lib/audit'
 
 const PAGE = 100
-const PLACEMENT = ['ip_companies', 'ip_company_contacts', 'ip_company_activities', 'ip_positions', 'ip_position_applications']
+const PLACEMENT = ['ip_companies', 'ip_company_contacts', 'ip_company_activities', 'ip_positions', 'ip_position_applications', 'ip_readiness']
 const ACTION_PILL = { insert: 'pill-ok', update: 'pill-info', delete: 'pill-bad' } as const
 
 // Every change to portal data: who, when, what. Super admins see all areas;

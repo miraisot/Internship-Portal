@@ -15,6 +15,8 @@ function AdminNav() {
       <NavLink to="/admin/dashboard" className={side}>Dashboard</NavLink>
       <NavLink to="/admin/companies" className={side}>Companies & calls</NavLink>
       <NavLink to="/admin/positions" className={side}>Positions</NavLink>
+      <div className={group}>Students</div>
+      <NavLink to="/admin/readiness" className={side}>Readiness tracker</NavLink>
       {canSelect && (<>
         <div className={group}>Selection</div>
         <NavLink to="/admin/cycles" className={side}>Cycles</NavLink>

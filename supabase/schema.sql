@@ -600,6 +600,96 @@ drop policy if exists ip_company_activities_del on public.ip_company_activities;
 create policy ip_company_activities_del on public.ip_company_activities for delete
   using (public.is_admin() or public.ip_is_coordinator() or created_by = public.current_email());
 
+-- ---------- Readiness tracker (3-week sprint) ----------------------------
+-- One row per student: where they stand on the six readiness items, the
+-- latest gate scores (out of 20, pass 12) and links to the evidence. Every
+-- imported student shows in the tracker; a missing row means "not started".
+-- Staff edit it (college admins for their college, coordinators and super
+-- admins for all). Students read their own row and post their own links
+-- through ip_readiness_submit(); they can't change statuses or scores.
+create table if not exists public.ip_readiness (
+  email text primary key check (email = lower(email) and email like '%@%'),
+  mentor_email text not null default '' check (mentor_email = '' or mentor_email like '%@%'),
+  resume   text not null default 'not_started' check (resume   in ('not_started','in_progress','passed','blocked')),
+  webdev   text not null default 'not_started' check (webdev   in ('not_started','in_progress','passed','blocked')),
+  agentic  text not null default 'not_started' check (agentic  in ('not_started','in_progress','passed','blocked')),
+  github   text not null default 'not_started' check (github   in ('not_started','in_progress','passed','blocked')),
+  linkedin text not null default 'not_started' check (linkedin in ('not_started','in_progress','passed','blocked')),
+  practice text not null default 'not_started' check (practice in ('not_started','in_progress','passed','blocked')),
+  resume_score  int check (resume_score between 0 and 20),
+  product_score int check (product_score between 0 and 20),
+  resume_url text not null default '',
+  webdev_live text not null default '',
+  agentic_live text not null default '',
+  github_url text not null default '',
+  linkedin_url text not null default '',
+  analytics_url text not null default '',
+  next_step text not null default '',
+  next_due date,
+  notes text not null default '',
+  updated_at timestamptz not null default now(),
+  updated_by text not null default ''
+);
+create index if not exists ip_readiness_mentor_idx on public.ip_readiness (mentor_email);
+
+create or replace function public.ip_readiness_stamp() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := now();
+  new.updated_by := coalesce(public.current_email(), '');
+  return new;
+end $$;
+drop trigger if exists ip_readiness_stamp on public.ip_readiness;
+create trigger ip_readiness_stamp before insert or update on public.ip_readiness
+  for each row execute function public.ip_readiness_stamp();
+
+alter table public.ip_readiness enable row level security;
+drop policy if exists ip_readiness_staff on public.ip_readiness;
+create policy ip_readiness_staff on public.ip_readiness for all
+  using (public.ip_is_coordinator() or public.ip_can_manage(public.ip_student_campus(email)))
+  with check (public.ip_is_coordinator() or public.ip_can_manage(public.ip_student_campus(email)));
+drop policy if exists ip_readiness_self on public.ip_readiness;
+create policy ip_readiness_self on public.ip_readiness for select using (email = public.current_email());
+
+-- The tracker's roster: every imported student the signed-in staff member
+-- can see, with only what the tracker needs (no attendance or discipline data).
+create or replace function public.ip_readiness_roster()
+returns table (email text, name text, year int, campus text)
+language sql stable security definer set search_path = public as $$
+  select lower(r.email), r.name, r.year, coalesce(r.campus, public.ip_student_campus(r.email))
+  from public.ip_student_records r
+  where public.ip_is_coordinator() or public.ip_can_manage(coalesce(r.campus, public.ip_student_campus(r.email)))
+  order by r.name nulls last, r.email;
+$$;
+
+-- A student posts links to their own evidence. Only the link fields change;
+-- a blank argument leaves that link as it was.
+create or replace function public.ip_readiness_submit(
+  p_resume_url text default '', p_webdev_live text default '', p_agentic_live text default '',
+  p_github_url text default '', p_linkedin_url text default '', p_analytics_url text default ''
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  me text := public.current_email();
+  v text;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  foreach v in array array[p_resume_url, p_webdev_live, p_agentic_live, p_github_url, p_linkedin_url, p_analytics_url] loop
+    if coalesce(v, '') <> '' and v !~* '^https?://[^ ]+$' then
+      raise exception 'Links must start with http:// or https:// (got "%").', v;
+    end if;
+  end loop;
+  insert into public.ip_readiness (email) values (me) on conflict (email) do nothing;
+  update public.ip_readiness set
+    resume_url    = coalesce(nullif(p_resume_url, ''), resume_url),
+    webdev_live   = coalesce(nullif(p_webdev_live, ''), webdev_live),
+    agentic_live  = coalesce(nullif(p_agentic_live, ''), agentic_live),
+    github_url    = coalesce(nullif(p_github_url, ''), github_url),
+    linkedin_url  = coalesce(nullif(p_linkedin_url, ''), linkedin_url),
+    analytics_url = coalesce(nullif(p_analytics_url, ''), analytics_url)
+  where email = me;
+end $$;
+
 -- ---------- Change log (audit trail) ------------------------------------
 -- Every insert, update and delete on portal tables is recorded with who did
 -- it and when. Updates store only the fields that changed ({field: [old, new]});
@@ -630,7 +720,7 @@ begin
   if tg_op = 'UPDATE' then
     for k in select jsonb_object_keys(n) loop
       -- bookkeeping columns change on every save; skip them
-      if k not in ('updated_at','status_changed_at','imported_at','imported_by') and (o->k) is distinct from (n->k) then
+      if k not in ('updated_at','updated_by','status_changed_at','imported_at','imported_by') and (o->k) is distinct from (n->k) then
         d := d || jsonb_build_object(k, jsonb_build_array(o->k, n->k));
       end if;
     end loop;
@@ -651,7 +741,7 @@ declare t text;
 begin
   foreach t in array array['ip_student_records','ip_exceptions','ip_cycles','ip_applications','ip_positions',
     'ip_position_applications','ip_campus_admins','ip_coordinators','ip_companies','ip_company_contacts',
-    'ip_company_activities'] loop
+    'ip_company_activities','ip_readiness'] loop
     execute format('drop trigger if exists ip_audit on public.%I', t);
     execute format('create trigger ip_audit after insert or update or delete on public.%I
                     for each row execute function public.ip_audit()', t);
@@ -665,7 +755,7 @@ alter table public.ip_audit_log enable row level security;
 drop policy if exists ip_audit_read on public.ip_audit_log;
 create policy ip_audit_read on public.ip_audit_log for select using (
   public.is_admin() or (public.ip_is_coordinator() and table_name in
-    ('ip_companies','ip_company_contacts','ip_company_activities','ip_positions','ip_position_applications')));
+    ('ip_companies','ip_company_contacts','ip_company_activities','ip_positions','ip_position_applications','ip_readiness')));
 
 -- ---------- API access ------------------------------------------------------
 -- Newer Supabase projects don't expose new tables to the Data API
@@ -676,17 +766,18 @@ grant select, insert, update, delete on
   public.ip_student_records, public.ip_exceptions, public.ip_cycles,
   public.ip_applications, public.ip_positions, public.ip_position_applications,
   public.ip_campus_admins, public.ip_companies, public.ip_company_contacts,
-  public.ip_company_activities, public.ip_coordinators
+  public.ip_company_activities, public.ip_coordinators, public.ip_readiness
   to authenticated;
 grant select on public.ip_audit_log to authenticated;
 grant execute on function
   public.ip_in_pool(text), public.ip_whoami(), public.ip_my_campus(),
-  public.ip_list_projects(), public.ip_push_assignments(uuid), public.ip_pull_scores(uuid)
+  public.ip_list_projects(), public.ip_push_assignments(uuid), public.ip_pull_scores(uuid),
+  public.ip_readiness_roster(), public.ip_readiness_submit(text, text, text, text, text, text)
   to authenticated;
 notify pgrst, 'reload schema';
 
 -- ---------- Check ----------------------------------------------------------
--- The result grid should list 12 tables, 16 functions and the bucket.
+-- The result grid should list 13 tables, 19 functions and the bucket.
 select 'table' as kind, table_name as name from information_schema.tables
   where table_schema = 'public' and table_name like 'ip\_%'
 union all

@@ -17,6 +17,7 @@ import Dashboard from './pages/admin/Dashboard'
 import History from './pages/admin/History'
 import AdminCompanies from './pages/admin/Companies'
 import AdminCompany from './pages/admin/Company'
+import AdminReadiness from './pages/admin/Readiness'
 
 function Protected({ children, admin, superOnly, select, log }: { children: JSX.Element; admin?: boolean; superOnly?: boolean; select?: boolean; log?: boolean }) {
   const { session, staff, isStaff, canSelect, loading } = useAuth()
@@ -62,6 +63,7 @@ export default function App() {
           <Route path="positions" element={<AdminPositions />} />
           <Route path="companies" element={<AdminCompanies />} />
           <Route path="companies/:id" element={<AdminCompany />} />
+          <Route path="readiness" element={<AdminReadiness />} />
           <Route path="team" element={<Protected superOnly><Team /></Protected>} />
           <Route path="history" element={<Protected log><History /></Protected>} />
           <Route path="college-admins" element={<Navigate to="/admin/team" replace />} />

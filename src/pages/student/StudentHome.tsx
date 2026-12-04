@@ -6,11 +6,12 @@ import { STAGE_LABELS, EXCEPTION_LABELS, type Application, type Cycle } from '..
 import { WEB_EVALUATOR_URL } from '../../lib/supabase'
 import StageTrack from '../../components/StageTrack'
 import { useAuth } from '../../lib/auth'
+import MyReadiness from '../../components/MyReadiness'
 
 const pct = (v: number | null) => (v == null ? '—' : `${v}%`)
 
 export default function StudentHome() {
-  const { record, applications, exceptions, cycles, loading, error } = useStudentData()
+  const { profile, record, applications, exceptions, cycles, loading, error } = useStudentData()
   const { staff } = useAuth()
   if (loading) return <p className="text-vs-mute">Loading…</p>
 
@@ -65,6 +66,8 @@ export default function StudentHome() {
           ) : <p className="text-sm text-vs-mute">No selection cycle is open right now. Cycles run every {POLICY.cycleDays} days.</p>}
         </div>
       </section>
+
+      {profile && <MyReadiness email={profile.email} year={record?.year ?? null} />}
 
       {applications.length > 0 && (
         <section className="card">

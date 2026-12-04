@@ -23,6 +23,7 @@ export const AREA_LABELS: Record<string, string> = {
   ip_applications: 'Cycle application',
   ip_campus_admins: 'College admin',
   ip_coordinators: 'Coordinator',
+  ip_readiness: 'Readiness tracker',
 }
 
 const ACTION_WORD = { insert: 'added', update: 'changed', delete: 'deleted' } as const
