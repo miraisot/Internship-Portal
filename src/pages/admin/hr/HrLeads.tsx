@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
+import { canEditPipelineIn } from '../../../lib/access'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
@@ -18,7 +19,7 @@ const OPEN = (l: HrLead) => l.lead_stage !== 'closed' && l.lead_stage !== 'not_i
 /** HR call details: companies the placement team is in touch with, for the college in the top bar. */
 export default function HrLeads() {
   const { staff, canEditPipeline } = useAuth()
-  const { campus, inView } = useAdminCampus()
+  const { campus, inView, allLabel } = useAdminCampus()
   const { d, error, newSchemaMissing, reload } = usePlacementData()
   const [q, setQ] = useState('')
   const [stage, setStage] = useState<LeadStage | ''>('')
@@ -26,7 +27,7 @@ export default function HrLeads() {
   const [dueOnly, setDueOnly] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const today = todayIso()
-  const canEdit = (l: HrLead) => staff.super || (canEditPipeline && l.campus === staff.admin_campus)
+  const canEdit = (l: HrLead) => canEditPipelineIn(staff, l.campus)
 
   const leads = useMemo(() => (d?.leads ?? []).filter(l => inView(l.campus)), [d, inView])
   const rows = useMemo(() => {
@@ -52,7 +53,7 @@ export default function HrLeads() {
   const due = leads.filter(l => OPEN(l) && l.next_follow_up && l.next_follow_up <= today)
   return (
     <div>
-      <PageHeader title="HR Call Details" icon="phone" sub={`${campus || 'All colleges'} · company leads and follow-ups`}>
+      <PageHeader title="HR Call Details" icon="phone" sub={`${campus || allLabel} · company leads and follow-ups`}>
         {canEditPipeline && <Link to="/admin/hr-leads/new" className="btn inline-flex items-center gap-1.5"><Icon name="plus" />New HR lead</Link>}
       </PageHeader>
 

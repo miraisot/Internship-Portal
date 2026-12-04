@@ -38,12 +38,16 @@ export default function Students() {
     setMsg(null)
     try {
       const res = await parseStudentFile(f)
-      // College admins: blank college = theirs; other colleges' rows are skipped
-      const mine = staff.admin_campus
-      if (mine && !staff.super) {
-        const other = res.rows.filter(r => r.campus && r.campus !== mine)
-        res.rows = res.rows.filter(r => !r.campus || r.campus === mine).map(r => ({ ...r, campus: r.campus ?? mine }))
-        if (other.length) res.errors.push(`${other.length} rows belong to another college and were skipped.`)
+      // Admins of some colleges: other colleges' rows are skipped. A blank college
+      // becomes theirs when they have one; with several it is rejected (we can't guess).
+      const mine = staff.admin_campuses
+      if (!staff.super) {
+        const ok = (c: string | null) => (c ? (mine as string[]).includes(c) : mine.length === 1)
+        const skipped = res.rows.filter(r => !ok(r.campus))
+        res.rows = res.rows.filter(r => ok(r.campus)).map(r => ({ ...r, campus: r.campus ?? mine[0] }))
+        const blank = skipped.filter(r => !r.campus).length
+        if (skipped.length - blank) res.errors.push(`${skipped.length - blank} rows belong to a college you don't manage and were skipped.`)
+        if (blank) res.errors.push(`${blank} rows have no college and were skipped: fill in the campus column.`)
       }
       setParsed(res)
     } catch (e) { setMsg(`Could not read file: ${(e as Error).message}`) }

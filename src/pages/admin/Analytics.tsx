@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { useAdminCampus } from '../../lib/adminCampus'
+import { collegesOf } from '../../lib/access'
 import { mean } from '../../lib/pipeline'
-import { CAMPUSES, type Campus, type Position, type PositionApplication, type Round, type RoundResult, type StudentRecord } from '../../lib/types'
+import { type Position, type PositionApplication, type Round, type RoundResult, type StudentRecord } from '../../lib/types'
 
 type Rec = Pick<StudentRecord, 'email' | 'campus' | 'batch'>
 const PLACED: PositionApplication['status'][] = ['accepted']
@@ -59,7 +60,7 @@ export default function Analytics() {
     const posById = new Map(data.pos.map(p => [p.id, p]))
 
     // Placed % by campus (students with an accepted offer / students on record)
-    const byCampus = (staff.super && !campus ? CAMPUSES : [campus || staff.admin_campus].filter(Boolean) as Campus[]).map(c => {
+    const byCampus = (campus ? [campus] : collegesOf(staff)).map(c => {
       const students = data.recs.filter(r => r.campus === c).length
       const placed = new Set(data.apps.filter(x => PLACED.includes(x.status) && campusOf.get(x.email.toLowerCase()) === c).map(x => x.email.toLowerCase())).size
       return { c, students, placed, pct: students ? Math.round((placed / students) * 1000) / 10 : 0 }

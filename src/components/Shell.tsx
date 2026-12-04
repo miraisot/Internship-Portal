@@ -6,7 +6,7 @@ import { todayIso } from '../lib/placementData'
 import { dueOf } from '../lib/tasks'
 import { StudentDataProvider, useStudentData } from '../lib/useStudentData'
 import { AdminCampusProvider, useAdminCampus } from '../lib/adminCampus'
-import { ADMIN_ROLE_LABELS, CAMPUSES, type Campus, type HrLead } from '../lib/types'
+import { ADMIN_ROLE_LABELS, type Campus, type HrLead } from '../lib/types'
 import { Icon, type IconName } from './icons'
 import SnapshotBar from './SnapshotBar'
 
@@ -146,7 +146,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 
 /** College filter for the whole console. Fixed to their own college for approved / college admins. */
 function CampusSwitch() {
-  const { campus, setCampus, fixed } = useAdminCampus()
+  const { campus, setCampus, fixed, colleges, allLabel } = useAdminCampus()
   if (fixed) {
     return (
       <span className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-mirai-blue to-mirai-teal px-4 py-2 text-sm font-medium text-white shadow-sm">
@@ -160,8 +160,8 @@ function CampusSwitch() {
       <span className="sr-only">College</span>
       <select value={campus} onChange={e => setCampus(e.target.value as Campus | '')}
         className="appearance-none bg-transparent font-medium focus:outline-none cursor-pointer [&>option]:text-slate-800">
-        <option value="">All colleges</option>
-        {CAMPUSES.map(c => <option key={c} value={c}>{c}</option>)}
+        <option value="">{allLabel}</option>
+        {colleges.map(c => <option key={c} value={c}>{c}</option>)}
       </select>
       <Icon name="chevron" className="w-4 h-4 absolute right-3 pointer-events-none" />
     </label>
@@ -197,7 +197,7 @@ function ProfileMenu() {
         <div role="menu" className="absolute right-0 mt-2 w-64 rounded-xl border border-vs-border bg-vs-card shadow-lg p-2 z-30">
           <div className="px-3 py-2 border-b border-vs-border mb-1">
             <div className="text-sm font-medium truncate">{profile?.email}</div>
-            <div className="text-xs text-vs-mute">{role}{staff.super ? ' · All colleges' : staff.admin_campus ? ` · ${staff.admin_campus}` : ''}</div>
+            <div className="text-xs text-vs-mute">{role}{staff.super ? ' · All colleges' : staff.admin_campuses.length ? ` · ${staff.admin_campuses.join(', ')}` : ''}</div>
           </div>
           <NavLink to="/" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel" role="menuitem"><Icon name="eye" />Student view</NavLink>
           <button onClick={signOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel text-rose-600" role="menuitem"><Icon name="logout" />Sign out</button>

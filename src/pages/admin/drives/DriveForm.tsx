@@ -5,7 +5,7 @@ import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { usePlacementData } from '../../../lib/placementData'
 import {
-  CAMPUSES, COMPANY_RATING_LABELS, DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, TECHNOLOGIES,
+  COMPANY_RATING_LABELS, DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, TECHNOLOGIES,
   type Campus, type CompanyRating, type DriveMode, type DriveStage, type HrLead, type Position,
 } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
@@ -61,10 +61,9 @@ export default function DriveForm() {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const { staff, canEditPipeline } = useAuth()
-  const { campus } = useAdminCampus()
+  const { campus, fixed: fixedCampus, colleges } = useAdminCampus()
   const { d, error, newSchemaMissing } = usePlacementData()
   const canEdit = useCanEditDrive()
-  const fixedCampus = staff.super ? null : staff.admin_campus
   const [f, setF] = useState<Form>(blank)
   const [campuses, setCampuses] = useState<Campus[]>(fixedCampus ? [fixedCampus] : campus ? [campus] : [])
   const [ready, setReady] = useState(false)
@@ -111,7 +110,8 @@ export default function DriveForm() {
 
   async function save(e: FormEvent) {
     e.preventDefault(); setErr(null)
-    if (!fixedCampus && campuses.length === 0 && !confirm('No college ticked: this drive will be open to students of every college. Continue?')) return
+    if (!staff.super && !fixedCampus && campuses.length === 0) return setErr('Tick at least one college this drive is open to.')
+    if (staff.super && campuses.length === 0 && !confirm('No college ticked: this drive will be open to students of every college. Continue?')) return
     setBusy(true)
     const row: Record<string, unknown> = {
       company: f.company.trim(), role: f.role.trim(), location: f.location.trim(), stipend: f.stipend.trim(), description: f.description,
@@ -203,11 +203,11 @@ export default function DriveForm() {
               <span className="label">Open to</span>
               {fixedCampus ? <p className="text-sm">{fixedCampus} students</p> : (
                 <div className="flex flex-wrap items-center gap-5 text-sm">
-                  {CAMPUSES.map(c => (
+                  {colleges.map(c => (
                     <label key={c} className="flex gap-2 items-center">
                       <input type="checkbox" checked={campuses.includes(c)} onChange={e => setCampuses(e.target.checked ? [...campuses, c] : campuses.filter(x => x !== c))} />{c}
                     </label>))}
-                  <span className="text-xs text-vs-mute">{campuses.length ? '' : 'None ticked = every college'}</span>
+                  <span className="text-xs text-vs-mute">{campuses.length ? '' : staff.super ? 'None ticked = every college' : 'Tick at least one'}</span>
                 </div>)}
             </div>
             <Field label="Description (students see this)" className="sm:col-span-2 lg:col-span-4">

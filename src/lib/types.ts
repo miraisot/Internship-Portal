@@ -180,10 +180,19 @@ export type AdminRole = 'special' | 'approved' | 'college'
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   special: 'Special admin', approved: 'Approved admin', college: 'College admin',
 }
-export interface CampusAdmin { email: string; campus: Campus | null; role: AdminRole; created_at: string }
+/** campus = first of campuses (kept for older code). campuses is missing until the multi-college database update runs. */
+export interface CampusAdmin { email: string; campus: Campus | null; campuses?: Campus[]; role: AdminRole; created_at: string }
 
 /** Who the signed-in user is in the portal (from ip_whoami()). super = special admin. */
-export interface Staff { super: boolean; role: AdminRole | null; admin_campus: Campus | null; campus: Campus | null }
+export interface Staff {
+  super: boolean
+  role: AdminRole | null
+  /** First of admin_campuses (kept for older code paths) */
+  admin_campus: Campus | null
+  /** Colleges an approved / college admin works with ([] for special admins and students) */
+  admin_campuses: Campus[]
+  campus: Campus | null
+}
 
 export interface PositionApplication {
   id: string

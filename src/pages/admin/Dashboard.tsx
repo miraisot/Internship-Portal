@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../../lib/auth'
 import { useAdminCampus } from '../../lib/adminCampus'
 import { localIso, todayIso, usePlacementData } from '../../lib/placementData'
 import { driveProgress, outcomeOf } from '../../lib/pipeline'
 import { fmtDate, fmtDateTime } from '../../lib/useStudentData'
-import { CAMPUSES, LEAD_STAGE_LABELS, ROUND_KIND_LABELS, type Campus, type PositionApplication } from '../../lib/types'
+import { LEAD_STAGE_LABELS, ROUND_KIND_LABELS, type Campus, type PositionApplication } from '../../lib/types'
 import { ColumnChart, Legend, SegmentedBar, StackedRows, emptySplit } from '../../components/charts'
 import { Icon } from '../../components/icons'
 import { SchemaNotice, StatCard } from '../../components/ui'
@@ -15,8 +14,7 @@ const CLOSED_LEAD = ['closed', 'not_interested']
 
 /** Placement dashboard for the college chosen in the top bar. Read-only. */
 export default function Dashboard() {
-  const { staff } = useAuth()
-  const { campus, inView, fixed } = useAdminCampus()
+  const { campus, inView, fixed, allLabel, colleges: myColleges } = useAdminCampus()
   const { d, error, newSchemaMissing, campusOf } = usePlacementData()
 
   const m = useMemo(() => {
@@ -68,9 +66,9 @@ export default function Dashboard() {
         .map(r => { const p = posById.get(r.position_id)!; return { id: `r${r.id}`, at: r.scheduled_at!, title: `${p.company} · ${r.name || ROUND_KIND_LABELS[r.kind]}`, sub: `Round ${r.seq}`, to: `/admin/drives/${p.id}`, dateOnly: false } }),
     ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 6)
 
-    const colleges = staff.super && !campus ? CAMPUSES.map(c => ({ c, ...scope(c) })) : []
+    const colleges = !campus && myColleges.length > 1 ? myColleges.map(c => ({ c, ...scope(c) })) : []
     return { all, monthApps, monthSplit, months, perDrive, leads, due, events, colleges }
-  }, [d, campus, campusOf, inView, fixed, staff.super])
+  }, [d, campus, campusOf, inView, fixed, myColleges])
 
   if (error) return <p className="text-rose-300 text-sm">{error}</p>
   if (!m) return <p className="text-vs-mute">Loading…</p>
@@ -79,7 +77,7 @@ export default function Dashboard() {
   const candidates = m.all.apps.length
   const success = pct(s.selected + s.joined, candidates)
   const openDrives = m.all.drives.filter(p => p.hiring_status === 'active' && p.drive_stage !== 'cancelled' && p.drive_stage !== 'completed').length
-  const where = campus || 'All colleges'
+  const where = campus || allLabel
 
   return (
     <div className="space-y-5">

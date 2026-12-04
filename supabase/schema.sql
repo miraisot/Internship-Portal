@@ -131,8 +131,10 @@ alter table public.ip_student_records add column if not exists semester int;
 -- Web-Evaluator admins (profiles.role = 'admin') get NO portal access by
 -- themselves. Every portal admin is a row here:
 --   special  - every college; manages the other admins (campus is null)
---   approved - one college; may also edit the hiring pipeline (drives, rounds, results)
---   college  - one college; records, approvals, readiness, assessments; pipeline is view-only
+--   approved - one or more colleges; may also edit the hiring pipeline (drives, rounds, results)
+--   college  - one or more colleges; records, approvals, readiness, assessments; pipeline is view-only
+-- An admin's colleges are in the campuses column; campus is kept as the first of
+-- them for older app versions (a trigger keeps the two in step).
 -- The first special admin is added once in the SQL editor (see README).
 create table if not exists public.ip_campus_admins (
   email text primary key,                       -- lowercased; can be added before they sign up
@@ -146,6 +148,32 @@ alter table public.ip_campus_admins drop constraint if exists ip_campus_admins_r
 alter table public.ip_campus_admins add constraint ip_campus_admins_role_check
   check (role in ('special','approved','college') and (role = 'special' or campus is not null));
 
+-- Several colleges per admin. Added, never replacing: every existing admin's
+-- one college is copied into the list, so nobody gains or loses access.
+alter table public.ip_campus_admins add column if not exists campuses text[] not null default '{}';
+create or replace function public.ip_campus_admins_sync() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.role = 'special' then
+    new.campuses := '{}'; new.campus := null;
+  else
+    if coalesce(cardinality(new.campuses), 0) = 0 and new.campus is not null then
+      new.campuses := array[new.campus];        -- written by an older app or by hand
+    end if;
+    new.campuses := array(select distinct c from unnest(new.campuses) c order by c);
+    new.campus := new.campuses[1];
+  end if;
+  return new;
+end; $$;
+drop trigger if exists ip_campus_admins_sync on public.ip_campus_admins;
+create trigger ip_campus_admins_sync before insert or update on public.ip_campus_admins
+  for each row execute function public.ip_campus_admins_sync();
+update public.ip_campus_admins set campuses = array[campus]
+  where role <> 'special' and campus is not null and cardinality(campuses) = 0;
+alter table public.ip_campus_admins drop constraint if exists ip_campus_admins_campuses_check;
+alter table public.ip_campus_admins add constraint ip_campus_admins_campuses_check
+  check (campuses <@ array['Hi-Tech','RGIB','JU']::text[] and (role = 'special' or cardinality(campuses) > 0));
+
 -- Portal role of the signed-in user (null = not a portal admin)
 create or replace function public.ip_admin_role() returns text
 language sql stable security definer set search_path = public as $$
@@ -157,29 +185,37 @@ language sql stable security definer set search_path = public as $$
   select coalesce(public.ip_admin_role() = 'special', false);
 $$;
 
--- College of the signed-in approved/college admin (null for special admins and students)
+-- Colleges of the signed-in approved/college admin ('{}' for special admins and students)
+create or replace function public.ip_admin_campuses() returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce((select campuses from public.ip_campus_admins
+                   where lower(email) = public.current_email() and role <> 'special'), '{}');
+$$;
+
+-- First of those colleges. Only for older app versions (ip_whoami's admin_campus);
+-- access rules use ip_admin_campuses().
 create or replace function public.ip_admin_campus() returns text
 language sql stable security definer set search_path = public as $$
-  select campus from public.ip_campus_admins where lower(email) = public.current_email() and role <> 'special';
+  select (public.ip_admin_campuses())[1];
 $$;
 
 -- Can the signed-in user manage this college? Special admins: any college.
 create or replace function public.ip_can_manage(p_campus text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.ip_is_special() or (p_campus is not null and p_campus = public.ip_admin_campus());
+  select public.ip_is_special() or (p_campus is not null and p_campus = any(public.ip_admin_campuses()));
 $$;
 
 -- Can the signed-in user edit the hiring pipeline for this college?
--- Special admins: any college. Approved admins: their college. College admins: never.
+-- Special admins: any college. Approved admins: their colleges. College admins: never.
 create or replace function public.ip_can_edit_pipeline(p_campus text) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.ip_is_special()
-      or (public.ip_admin_role() = 'approved' and p_campus is not null and p_campus = public.ip_admin_campus());
+      or (public.ip_admin_role() = 'approved' and p_campus is not null and p_campus = any(public.ip_admin_campuses()));
 $$;
 
 create or replace function public.ip_is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.ip_is_special() or public.ip_admin_campus() is not null;
+  select public.ip_is_special() or cardinality(public.ip_admin_campuses()) > 0;
 $$;
 
 -- A student's college: import sheet, else Web-Evaluator profile, else roster.
@@ -188,7 +224,7 @@ $$;
 create or replace function public.ip_student_campus(p_email text) returns text
 language sql stable security definer set search_path = public as $$
   select case when lower(p_email) = public.current_email() or public.ip_is_special()
-                or s.campus = public.ip_admin_campus()
+                or s.campus = any(public.ip_admin_campuses())
               then s.campus end
   from (select coalesce(
     (select campus from public.ip_student_records where lower(email) = lower(p_email)),
@@ -205,7 +241,8 @@ $$;
 create or replace function public.ip_whoami() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('super', public.ip_is_special(), 'role', public.ip_admin_role(),
-                           'admin_campus', public.ip_admin_campus(), 'campus', public.ip_my_campus());
+                           'admin_campus', public.ip_admin_campus(), 'admin_campuses', public.ip_admin_campuses(),
+                           'campus', public.ip_my_campus());
 $$;
 
 -- ---------- Helper: is this student currently in the pool? ---------------
@@ -267,14 +304,15 @@ create policy ip_applications_admin on public.ip_applications for all
   using (public.ip_can_manage((select c.campus from public.ip_cycles c where c.id = cycle_id)))
   with check (public.ip_can_manage((select c.campus from public.ip_cycles c where c.id = cycle_id)));
 -- Positions (company drives) are hiring pipeline: special admins edit any;
--- an approved admin edits drives open to just their college. College admins only read.
+-- an approved admin edits drives open only to colleges they manage (one or several,
+-- never "every college"). College admins only read.
 drop policy if exists ip_positions_admin on public.ip_positions;
 create policy ip_positions_admin on public.ip_positions for all
-  using (public.ip_is_special() or (public.ip_admin_role() = 'approved' and campuses = array[public.ip_admin_campus()]))
-  with check (public.ip_is_special() or (public.ip_admin_role() = 'approved' and campuses = array[public.ip_admin_campus()]));
+  using (public.ip_is_special() or (public.ip_admin_role() = 'approved' and cardinality(campuses) > 0 and campuses <@ public.ip_admin_campuses()))
+  with check (public.ip_is_special() or (public.ip_admin_role() = 'approved' and cardinality(campuses) > 0 and campuses <@ public.ip_admin_campuses()));
 drop policy if exists ip_positions_staff_read on public.ip_positions;
 create policy ip_positions_staff_read on public.ip_positions for select
-  using (public.ip_admin_campus() is not null and (campuses = '{}' or public.ip_admin_campus() = any(campuses)));
+  using (cardinality(public.ip_admin_campuses()) > 0 and (campuses = '{}' or campuses && public.ip_admin_campuses()));
 -- Position applicants: every admin of the student's college reads; only pipeline editors change
 drop policy if exists ip_pos_apps_admin on public.ip_position_applications;
 create policy ip_pos_apps_admin on public.ip_position_applications for all
@@ -607,7 +645,7 @@ create table if not exists public.ip_round_results (
 create or replace function public.ip_can_edit_position(p_position uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select public.ip_is_special()
-      or (public.ip_admin_role() = 'approved' and p.campuses = array[public.ip_admin_campus()])
+      or (public.ip_admin_role() = 'approved' and cardinality(p.campuses) > 0 and p.campuses <@ public.ip_admin_campuses())
     from public.ip_positions p where p.id = p_position), false);
 $$;
 
@@ -759,12 +797,12 @@ create policy ip_rres_edit on public.ip_round_results for all
 -- Readiness: any admin posts for their college; students read posts for their college + year
 drop policy if exists ip_ready_admin on public.ip_readiness_posts;
 create policy ip_ready_admin on public.ip_readiness_posts for all
-  using (public.ip_is_special() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]))
-  with check (public.ip_is_special() or (public.ip_admin_campus() is not null and campuses = array[public.ip_admin_campus()]));
+  using (public.ip_is_special() or (cardinality(campuses) > 0 and campuses <@ public.ip_admin_campuses()))
+  with check (public.ip_is_special() or (cardinality(campuses) > 0 and campuses <@ public.ip_admin_campuses()));
 drop policy if exists ip_ready_read on public.ip_readiness_posts;
 create policy ip_ready_read on public.ip_readiness_posts for select using (
   auth.uid() is not null
-  and (campuses = '{}' or public.ip_my_campus() = any(campuses) or public.ip_admin_campus() = any(campuses))
+  and (campuses = '{}' or public.ip_my_campus() = any(campuses) or campuses && public.ip_admin_campuses())
   and (years = '{}' or public.ip_my_year() = any(years) or public.ip_is_staff()));
 
 -- Assessments: college admins manage their college; students read their college's and own scores
@@ -866,7 +904,8 @@ create index if not exists ip_audit_at_idx on public.ip_audit_log (at desc);
 alter table public.ip_audit_log enable row level security;
 drop policy if exists ip_audit_read on public.ip_audit_log;
 create policy ip_audit_read on public.ip_audit_log for select
-  using (public.ip_is_special() or (campus is not null and campus = public.ip_admin_campus()));
+  using (public.ip_is_special()
+         or (campus is not null and string_to_array(campus, ',') <@ public.ip_admin_campuses()));
 
 create or replace function public.ip_audit() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -894,7 +933,7 @@ begin
 
   if ent = 'campus_admins' then
     stu := null;                                -- the email is an admin's, not a student's
-    cmp := r->>'campus';
+    cmp := coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(coalesce(r->'campuses', '[]'::jsonb))), ','), ''), r->>'campus');
   elsif stu is not null then
     cmp := public.ip_student_campus(stu);
   elsif r ? 'campus' then
@@ -934,7 +973,7 @@ begin
   if not public.ip_is_staff() then raise exception 'Not allowed'; end if;
   insert into public.ip_audit_log (actor_email, action, entity, entity_id, campus, changes)
   values (public.current_email(), 'export', p_entity, p_entity_id,
-          coalesce(public.ip_admin_campus(), (select nullif(array_to_string(p.campuses, ','), '')
+          coalesce(nullif(array_to_string(public.ip_admin_campuses(), ','), ''), (select nullif(array_to_string(p.campuses, ','), '')
                                                from public.ip_positions p where p.id::text = p_entity_id)),
           jsonb_build_object('summary', p_summary));
 end; $$;

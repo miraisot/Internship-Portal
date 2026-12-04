@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
+import { canEditPipelineIn } from '../../../lib/access'
 import { localIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import {
-  CAMPUSES, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, TECHNOLOGIES,
+  LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, TECHNOLOGIES,
   type Campus, type HrLead, type LeadSource, type LeadStage,
 } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
@@ -25,9 +26,8 @@ export default function HrLeadForm() {
   const { id } = useParams()
   const nav = useNavigate()
   const { staff, profile, canEditPipeline } = useAuth()
-  const { campus } = useAdminCampus()
+  const { campus, fixed: fixedCampus, colleges } = useAdminCampus()
   const { d, error, newSchemaMissing } = usePlacementData()
-  const fixedCampus = staff.super ? null : staff.admin_campus
   const [f, setF] = useState<Form>(() => ({ ...blank(), campus: fixedCampus ?? campus }))
   const [ready, setReady] = useState(!id)
   const [busy, setBusy] = useState(false)
@@ -50,7 +50,7 @@ export default function HrLeadForm() {
   if (id && !lead) return <p className="text-vs-mute">Lead not found. <Link to="/admin/hr-leads" className="text-vs-accent">Back to HR call details</Link></p>
   if (!id && !canEditPipeline) return <p className="text-vs-mute">Only special and approved admins can add HR leads. <Link to="/admin/hr-leads" className="text-vs-accent">Back</Link></p>
 
-  const editable = lead ? staff.super || (canEditPipeline && lead.campus === staff.admin_campus) : canEditPipeline
+  const editable = lead ? canEditPipelineIn(staff, lead.campus) : canEditPipeline
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const coordinators = [...new Set([...d.leads.map(l => l.coordinator), ...d.positions.map(p => p.coordinator ?? ''), profile?.full_name ?? ''].filter(Boolean))].sort()
   const drives = lead ? d.positions.filter(p => p.hr_lead_id === lead.id) : []
@@ -118,7 +118,7 @@ export default function HrLeadForm() {
                 {fixedCampus ? <p className="input bg-vs-panel/60">{fixedCampus}</p> : (
                   <select className="input" value={f.campus} onChange={set('campus')} required>
                     <option value="" disabled>Select college</option>
-                    {CAMPUSES.map(c => <option key={c} value={c}>{c}</option>)}</select>)}</Field>
+                    {colleges.map(c => <option key={c} value={c}>{c}</option>)}</select>)}</Field>
               <div className="hidden lg:block" />
               <Field label={lead ? 'Remark' : 'Initial remark'} className="sm:col-span-2 lg:col-span-4">
                 <textarea className="input h-24" placeholder="Write initial discussion or any important information…" value={f.remark} onChange={set('remark')} /></Field>

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
+import { canEditPipelineIn } from '../../../lib/access'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { addDays, appendRemark, daysLate, dueOf, DUE_LABELS, isOpenLead, type Due } from '../../../lib/tasks'
@@ -21,8 +22,8 @@ const DUE_PILL: Record<Due, string> = { overdue: 'pill-bad', today: 'pill-warn',
  * kept) and sets the stage and next follow-up. Nothing else is written.
  */
 export default function Tasks() {
-  const { staff, canEditPipeline, profile } = useAuth()
-  const { campus, inView } = useAdminCampus()
+  const { staff, profile } = useAuth()
+  const { campus, inView, allLabel } = useAdminCampus()
   const { d, error, newSchemaMissing, reload } = usePlacementData()
   const [params, setParams] = useSearchParams()
   const view: View = (VIEWS as string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'all'
@@ -30,7 +31,7 @@ export default function Tasks() {
   const [coord, setCoord] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const today = todayIso()
-  const canEdit = (l: HrLead) => staff.super || (canEditPipeline && l.campus === staff.admin_campus)
+  const canEdit = (l: HrLead) => canEditPipelineIn(staff, l.campus)
 
   const tasks = useMemo(() => (d?.leads ?? []).filter(l => inView(l.campus) && isOpenLead(l)), [d, inView])
   const count = (v: View) => (v === 'all' ? tasks.length : tasks.filter(l => dueOf(l, today) === v).length)
@@ -54,7 +55,7 @@ export default function Tasks() {
   return (
     <div>
       <PageHeader title={view === 'overdue' ? 'Overdue tasks' : 'Tasks'} icon={view === 'overdue' ? 'alert' : 'calendar'}
-        sub={`${campus || 'All colleges'} · follow-up calls from HR call details`}>
+        sub={`${campus || allLabel} · follow-up calls from HR call details`}>
         <Link to="/admin/hr-leads" className="btn-ghost inline-flex items-center gap-1.5"><Icon name="phone" />HR Call Details</Link>
       </PageHeader>
 
