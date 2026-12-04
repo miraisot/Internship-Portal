@@ -66,3 +66,11 @@ test('mean ignores missing values', () => {
   assert.equal(mean([80, null, 90, undefined]), 85)
   assert.equal(mean([]), null)
 })
+
+test('a cancelled drive stops like closed hiring, but an offer still wins', () => {
+  const d = driveProgress(pos({ drive_stage: 'cancelled' }), app(), rounds, [res('r1', 'shortlisted')])
+  assert.equal(d.status, 'Drive cancelled')
+  assert.equal(d.active, false)
+  assert.equal(driveProgress(pos({ drive_stage: 'cancelled' }), app(), [], []).status, 'Drive cancelled')
+  assert.equal(driveProgress(pos({ drive_stage: 'cancelled' }), app('offered'), rounds, []).status, 'Offer made')
+})

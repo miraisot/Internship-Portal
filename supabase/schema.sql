@@ -344,6 +344,7 @@ create policy ip_exceptions_self_insert on public.ip_exceptions for insert with 
 );
 
 -- Everyone signed in: read cycles and open positions
+-- (ip_positions_read is tightened again under "Drive details" below.)
 drop policy if exists ip_cycles_read on public.ip_cycles;
 create policy ip_cycles_read on public.ip_cycles for select
   using (auth.uid() is not null and campus = public.ip_my_campus());
@@ -668,7 +669,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Students: apply to an open drive of their college. Pool-only drives need a
--- pool place (policy §7); other drives need the drive's criteria.
+-- pool place (policy §7); other drives need the drive's criteria, unless the
+-- student is in the talent pool. (Tightened again under "Drive details" below.)
 drop policy if exists ip_pos_apps_self_insert on public.ip_position_applications;
 create policy ip_pos_apps_self_insert on public.ip_position_applications for insert with check (
   lower(email) = public.current_email() and status = 'applied'
@@ -867,6 +869,25 @@ alter table public.ip_positions drop constraint if exists ip_positions_drive_sta
 alter table public.ip_positions add constraint ip_positions_drive_stage_check
   check (drive_stage in ('planned','scheduled','ongoing','completed','cancelled'));
 alter table public.ip_positions add column if not exists coordinator text not null default '';
+
+-- Students: a cancelled or completed drive is no longer open (students who applied
+-- still see it through ip_positions_applied_read), and nobody can apply after the
+-- apply-by date or to such a drive. These replace the two policies defined earlier,
+-- which can't name drive_stage because that column is added just above.
+drop policy if exists ip_positions_read on public.ip_positions;
+create policy ip_positions_read on public.ip_positions for select
+  using (auth.uid() is not null and status = 'open' and drive_stage not in ('cancelled','completed')
+         and (campuses = '{}' or public.ip_my_campus() = any(campuses)));
+drop policy if exists ip_pos_apps_self_insert on public.ip_position_applications;
+create policy ip_pos_apps_self_insert on public.ip_position_applications for insert with check (
+  lower(email) = public.current_email() and status = 'applied'
+  and exists (select 1 from public.ip_positions p where p.id = position_id and p.status = 'open'
+              and p.hiring_status = 'active'
+              and p.drive_stage not in ('cancelled','completed')
+              and (p.apply_by is null or p.apply_by >= current_date)
+              and (p.campuses = '{}' or public.ip_my_campus() = any(p.campuses))
+              and (public.ip_in_pool(email) or (not p.pool_only and public.ip_meets_drive(p.id))))
+);
 
 -- ... and staff-only notes on a drive, kept in their own table so students never read them.
 create table if not exists public.ip_position_notes (
