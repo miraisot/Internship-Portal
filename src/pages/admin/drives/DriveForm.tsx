@@ -40,7 +40,7 @@ function CompanyPicker({ value, leads, onPick }: { value: string; leads: HrLead[
       <input className="input !pl-9" placeholder="Search company" value={value} required autoComplete="off"
         onFocus={() => setOpen(true)} onChange={e => { onPick(e.target.value, null); setOpen(true) }} />
       {open && matches.length > 0 && (
-        <ul className="absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded-lg border border-vs-border bg-white shadow-lg py-1">
+        <ul className="absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded-lg border border-vs-border bg-vs-card shadow-lg py-1">
           {matches.map(l => (
             <li key={l.id}>
               <button type="button" className="w-full text-left px-3 py-2 hover:bg-vs-panel" onClick={() => { onPick(l.company, l); setOpen(false) }}>

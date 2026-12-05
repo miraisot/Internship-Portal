@@ -9,6 +9,7 @@ import { AdminCampusProvider, useAdminCampus } from '../lib/adminCampus'
 import { ADMIN_ROLE_LABELS, type Campus, type HrLead } from '../lib/types'
 import { Icon, type IconName } from './icons'
 import SnapshotBar from './SnapshotBar'
+import { useTheme } from '../lib/theme'
 
 export default function Shell({ admin }: { admin?: boolean }) {
   return admin
@@ -189,7 +190,7 @@ function ProfileMenu({ student }: { student?: boolean }) {
       <button onClick={() => setOpen(!open)} className="flex items-center gap-3 rounded-full pl-1 pr-2 py-1 hover:bg-vs-panel" aria-haspopup="menu" aria-expanded={open}>
         <span className="relative grid place-items-center w-10 h-10 rounded-full bg-gradient-to-br from-mirai-blue to-mirai-teal text-white text-sm font-semibold">
           {initials || '?'}
-          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-vs-card" />
         </span>
         <span className="hidden md:block text-left leading-tight">
           <span className="block text-sm font-medium text-vs-text max-w-[14rem] truncate">{profile?.full_name || profile?.email}</span>
@@ -225,10 +226,11 @@ function AppFrame({ nav, bar, menu: profileMenu, children }: {
   nav: (onNavigate: () => void) => ReactNode; bar: ReactNode; menu: ReactNode; children: ReactNode
 }) {
   const [menu, setMenu] = useState(false)
+  const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return (
-    <div className="theme-light min-h-screen bg-vs-bg text-vs-text">
+    <div className={`console theme-${theme} min-h-screen bg-vs-bg text-vs-text`}>
       {/* Sidebar: fixed on large screens, a drawer on small ones */}
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-vs-sidebar border-r border-vs-border transition-transform lg:translate-x-0 ${menu ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}>
         {nav(() => setMenu(false))}
@@ -237,10 +239,14 @@ function AppFrame({ nav, bar, menu: profileMenu, children }: {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 px-4 sm:px-6 pt-4">
-          <div className="h-16 flex items-center gap-3 rounded-2xl bg-white border border-vs-border/70 shadow-[0_1px_3px_rgba(16,24,64,0.06)] px-4">
+          <div className="h-16 flex items-center gap-3 rounded-2xl bg-vs-card border border-vs-border/70 shadow-[0_1px_3px_rgba(16,24,64,0.06)] px-4">
             <button className="lg:hidden p-2 rounded-lg hover:bg-vs-panel" onClick={() => setMenu(true)} aria-label="Open menu"><Icon name="menu" className="w-5 h-5" /></button>
             {bar}
-            <div className="ml-auto">{profileMenu}</div>
+            <button className="ml-auto p-2 rounded-lg text-vs-mute hover:bg-vs-panel hover:text-vs-text" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}>
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} className="w-5 h-5" />
+            </button>
+            <div>{profileMenu}</div>
           </div>
         </header>
         <main className="px-4 sm:px-6 py-6 max-w-[1400px]">{children}</main>

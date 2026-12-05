@@ -72,8 +72,8 @@ export default function Tasks() {
           {VIEWS.map(v => (
             <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
               className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${view === v
-                ? 'bg-vs-accent text-white border-vs-accent' : 'border-vs-border hover:bg-vs-panel'}`}>
-              {VIEW_LABEL(v)} <span className={`ml-1 text-xs ${view === v ? 'text-white/80' : v === 'overdue' && overdue ? 'text-rose-600 font-semibold' : 'text-vs-mute'}`}>{count(v)}</span>
+                ? 'bg-mirai-blue text-white border-mirai-blue' : 'border-vs-border hover:bg-vs-panel'}`}>
+              {VIEW_LABEL(v)} <span className={`ml-1 text-xs ${view === v ? 'text-white/90' : v === 'overdue' && overdue ? 'text-rose-600 font-semibold' : 'text-vs-mute'}`}>{count(v)}</span>
             </button>
           ))}
         </div>

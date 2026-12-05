@@ -3,7 +3,9 @@
 @tailwind utilities;
 
 /* Theme colours as "r g b" so Tailwind's /opacity modifiers work.
-   Default: Mirai dark navy (student pages). .theme-light: admin console. */
+   Default (and .theme-dark): Mirai dark navy. .theme-light: light console.
+   The console frame (.console) carries .theme-light or .theme-dark, picked by the
+   user with the sun / moon button in the top bar. */
 :root {
   --vs-bg: 6 10 36;
   --vs-sidebar: 11 17 48;
@@ -13,6 +15,17 @@
   --vs-text: 213 219 240;
   --vs-mute: 138 147 186;
   --vs-accent: 29 143 214;
+}
+.theme-dark {
+  --vs-bg: 6 10 36;
+  --vs-sidebar: 11 17 48;
+  --vs-panel: 20 27 64;
+  --vs-card: 11 17 48;
+  --vs-border: 37 46 92;
+  --vs-text: 213 219 240;
+  --vs-mute: 138 147 186;
+  --vs-accent: 77 163 240;
+  color-scheme: dark;
 }
 .theme-light {
   --vs-bg: 244 246 251;
@@ -62,15 +75,15 @@ input, select, textarea, button { font-family: inherit; }
 .pill-info  { @apply pill bg-sky-900/40 text-sky-200; }
 .pill-mute  { @apply pill bg-vs-panel text-vs-mute; }
 
-/* ---------- Admin console (light) ---------- */
-.theme-light .card    { @apply rounded-2xl border-vs-border/70 p-5 shadow-[0_1px_3px_rgba(16,24,64,0.06)]; }
-.theme-light .btn     { @apply px-4 py-2 rounded-lg shadow-sm; }
-.theme-light .btn-ghost { @apply px-4 py-2 rounded-lg bg-white; }
-.theme-light .btn-sm  { @apply px-2.5 py-1 rounded-md bg-white; }
-.theme-light .input   { @apply bg-white rounded-lg px-3 py-2 placeholder:text-slate-400 focus:ring-2 focus:ring-vs-accent/15; }
-.theme-light .label   { @apply text-[13px] font-medium text-vs-text normal-case tracking-normal mb-1.5; }
-.theme-light .table th { @apply bg-vs-panel/60 normal-case text-[12px] font-semibold tracking-normal py-2.5 first:rounded-l-lg last:rounded-r-lg border-b-0; }
-.theme-light .table td { @apply py-2.5; }
+/* ---------- Console frame (admin + student pages), both themes ---------- */
+.console .card    { @apply rounded-2xl border-vs-border/70 p-5 shadow-[0_1px_3px_rgba(16,24,64,0.06)]; }
+.console .btn     { @apply px-4 py-2 rounded-lg shadow-sm; }
+.console .btn-ghost { @apply px-4 py-2 rounded-lg bg-vs-card; }
+.console .btn-sm  { @apply px-2.5 py-1 rounded-md bg-vs-card; }
+.console .input   { @apply bg-vs-card rounded-lg px-3 py-2 placeholder:text-vs-mute/70 focus:ring-2 focus:ring-vs-accent/15; }
+.console .label   { @apply text-[13px] font-medium text-vs-text normal-case tracking-normal mb-1.5; }
+.console .table th { @apply bg-vs-panel/60 normal-case text-[12px] font-semibold tracking-normal py-2.5 first:rounded-l-lg last:rounded-r-lg border-b-0; }
+.console .table td { @apply py-2.5; }
 .theme-light .pill-ok   { @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200; }
 .theme-light .pill-bad  { @apply bg-rose-50 text-rose-700 ring-1 ring-rose-200; }
 .theme-light .pill-warn { @apply bg-amber-50 text-amber-800 ring-1 ring-amber-200; }
@@ -87,4 +100,17 @@ input, select, textarea, button { font-family: inherit; }
 .theme-light .text-sky-200 { @apply text-sky-700; }
 .theme-light .bg-emerald-900\/30 { @apply bg-emerald-50; }
 .theme-light .border-emerald-700 { @apply border-emerald-300; }
+
+/* Pages written for the light console use pale backgrounds; deepen them in dark. */
+/* (Plain values: @apply here would loop with the light overrides above.) */
+.theme-dark .bg-rose-50 { background-color: rgb(136 19 55 / 0.3); }
+.theme-dark .bg-emerald-50 { background-color: rgb(6 78 59 / 0.3); }
+.theme-dark .bg-amber-50 { background-color: rgb(120 53 15 / 0.2); }
+.theme-dark .bg-amber-100 { background-color: rgb(120 53 15 / 0.5); }
+.theme-dark .text-amber-900, .theme-dark .text-amber-800 { color: rgb(253 230 138); }
+.theme-dark .border-amber-300 { border-color: rgb(180 83 9); }
+.theme-dark .text-rose-600, .theme-dark .text-rose-700 { color: rgb(253 164 175); }
+.theme-dark .text-emerald-600, .theme-dark .text-emerald-700 { color: rgb(110 231 183); }
+.theme-dark .text-blue-700 { color: rgb(125 211 252); }
+.theme-dark .shadow-lg, .theme-dark .shadow-xl { --tw-shadow-color: rgb(0 0 0 / 0.5); }
 
