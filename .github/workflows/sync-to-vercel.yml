@@ -1,0 +1,30 @@
+# Mirrors main to Pankajsahu1234/internship-portal, the repo Vercel deploys from.
+# Needs a repo secret VERCEL_SYNC_TOKEN: a fine-grained token owned by Pankajsahu1234
+# with access to internship-portal, permissions Contents + Workflows = Read and write.
+name: Sync to Vercel repo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    # The copied file also lands in the personal repo; only run in the source repo.
+    if: github.repository == 'miraisot/Internship-Portal'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push main to personal repo
+        env:
+          TOKEN: ${{ secrets.VERCEL_SYNC_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Secret VERCEL_SYNC_TOKEN is not set in this repo."
+            exit 1
+          fi
+          git push --force "https://x-access-token:${TOKEN}@github.com/Pankajsahu1234/internship-portal.git" HEAD:refs/heads/main
