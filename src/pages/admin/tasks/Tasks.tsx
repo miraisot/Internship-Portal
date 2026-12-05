@@ -4,6 +4,7 @@ import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
+import { contactsSearchText, contactText, leadContacts } from '../../../lib/contacts'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { addDays, appendRemark, daysLate, dueOf, DUE_LABELS, isOpenLead, type Due } from '../../../lib/tasks'
@@ -41,7 +42,7 @@ export default function Tasks() {
     return tasks
       .filter(l => view === 'all' || dueOf(l, today) === view)
       .filter(l => !coord || l.coordinator.trim() === coord)
-      .filter(l => !needle || [l.company, l.hr_name, l.hr_mobile, l.hr_email, l.technology, l.coordinator].some(v => v.toLowerCase().includes(needle)))
+      .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator].some(v => v.toLowerCase().includes(needle)))
       .sort((a, b) => (a.next_follow_up ?? '9999').localeCompare(b.next_follow_up ?? '9999') || a.company.localeCompare(b.company))
   }, [tasks, view, coord, q, today])
 
@@ -109,11 +110,7 @@ export default function Tasks() {
                       </td>
                       <td><Link to={`/admin/hr-leads/${l.id}`} className="font-medium hover:text-vs-accent">{l.company}</Link>
                         <div className="text-xs text-vs-mute">{l.technology || '—'}</div></td>
-                      <td>{l.hr_name || '—'}
-                        <div className="text-xs flex flex-wrap gap-x-2">
-                          {l.hr_mobile && <a className="text-vs-accent hover:underline" href={`tel:${l.hr_mobile.replace(/[^\d+]/g, '')}`}>{l.hr_mobile}</a>}
-                          {l.hr_email && <a className="text-vs-accent hover:underline break-all" href={`mailto:${l.hr_email}`}>{l.hr_email}</a>}
-                        </div></td>
+                      <td className="min-w-[12rem]"><ContactsCell l={l} /></td>
                       <td>{LEAD_STAGE_LABELS[l.lead_stage]}</td>
                       <td>{l.coordinator || <span className="text-vs-mute">—</span>}</td>
                       <td className="max-w-[18rem]"><div className="text-xs text-vs-mute line-clamp-2" title={l.remark}>{last || '—'}</div></td>
@@ -171,7 +168,9 @@ function LogCall({ lead, today, by, onClose, onDone }: { lead: HrLead; today: st
       <div className="flex items-start gap-3 mb-4">
         <div className="min-w-0">
           <h2 id={`log-${lead.id}`} className="font-semibold">Log call · {lead.company}</h2>
-          <p className="text-xs text-vs-mute mt-0.5">{[lead.hr_name, lead.hr_mobile, lead.hr_email].filter(Boolean).join(' · ') || 'No contact saved'}</p>
+          {leadContacts(lead).length
+            ? <ul className="text-xs text-vs-mute mt-0.5 space-y-0.5">{leadContacts(lead).map((c, i) => <li key={i}>{contactText(c)}</li>)}</ul>
+            : <p className="text-xs text-vs-mute mt-0.5">No contact saved</p>}
         </div>
         <button className="ml-auto p-1.5 rounded-lg hover:bg-vs-panel" onClick={onClose} disabled={busy} aria-label="Close"><Icon name="close" className="w-4 h-4" /></button>
       </div>
@@ -213,5 +212,19 @@ function LogCall({ lead, today, by, onClose, onDone }: { lead: HrLead; today: st
     </div>
     </div>
     </div>
+  )
+}
+
+function ContactsCell({ l }: { l: HrLead }) {
+  const all = leadContacts(l)
+  if (!all.length) return <span className="text-vs-mute">—</span>
+  return (
+    <ul className="space-y-1.5">{all.map((c, i) => (
+      <li key={i}>{c.name || '—'}{c.designation && <span className="text-xs text-vs-mute"> · {c.designation}</span>}
+        <div className="text-xs flex flex-wrap gap-x-2">
+          {c.mobile && <a className="text-vs-accent hover:underline" href={`tel:${c.mobile.replace(/[^\d+]/g, '')}`}>{c.mobile}</a>}
+          {c.email && <a className="text-vs-accent hover:underline break-all" href={`mailto:${c.email}`}>{c.email}</a>}
+        </div></li>
+    ))}</ul>
   )
 }

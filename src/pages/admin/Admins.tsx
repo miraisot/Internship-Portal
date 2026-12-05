@@ -5,9 +5,9 @@ import { fmtDate } from '../../lib/useStudentData'
 import { ADMIN_ROLE_LABELS, CAMPUSES, type AdminRole, type Campus, type CampusAdmin } from '../../lib/types'
 
 const ROLE_HELP: Record<AdminRole, string> = {
-  special: 'Every college. Manages admins, sees all data, edits the hiring pipeline.',
-  approved: 'One or more colleges. Everything a college admin does, plus editing the hiring pipeline (drives, rounds, results).',
-  college: 'One or more colleges. Records, approvals, readiness and assessments. Hiring pipeline is view-only.',
+  special: 'Every college. Manages admins, sees all data, edits the hiring pipeline, deletes any data.',
+  approved: 'One or more colleges. Everything a college admin does, plus editing HR call details and the hiring pipeline (drives, rounds, results), and deleting student data of their colleges.',
+  college: 'One or more colleges. Records, approvals, readiness and assessments. Hiring pipeline is view-only. Cannot delete student data.',
 }
 
 /** An admin's colleges; falls back to the single college column before the database update. */

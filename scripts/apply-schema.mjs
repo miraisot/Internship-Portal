@@ -77,5 +77,5 @@ const { rows } = await client.query(`
   union all select 'special admin', count(*)::int from public.ip_campus_admins where role = 'special'`)
 await client.end()
 for (const r of rows) console.log(`  ${r.kind}: ${r.n}`)
-console.log('\nExpected: table 18, function 24, campus column 1, special admin at least 1.')
+console.log('\nExpected: table 18, function 26, campus column 1, special admin at least 1.')
 if (!rows.find(r => r.kind === 'special admin')?.n) console.log('⚠ No special admin yet: set IP_SPECIAL_ADMINS in .env and re-run, or nobody can open the admin pages.')

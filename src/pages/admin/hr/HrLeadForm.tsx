@@ -4,18 +4,19 @@ import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
+import { blankContact, contactsToColumns, leadContacts } from '../../../lib/contacts'
 import { localIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import {
   LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, TECHNOLOGIES,
-  type Campus, type HrLead, type LeadSource, type LeadStage,
+  type Campus, type HrContact, type HrLead, type LeadSource, type LeadStage,
 } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
 import { Field, PageHeader, SchemaNotice } from '../../../components/ui'
 import { StagePill } from '../drives/shared'
 
 const blank = () => ({
-  campus: '' as Campus | '', company: '', hr_name: '', hr_mobile: '', hr_email: '', address: '',
+  campus: '' as Campus | '', company: '', contacts: [blankContact()] as HrContact[], address: '',
   lead_source: '' as LeadSource | '', technology: '', coordinator: '', lead_stage: 'new' as LeadStage,
   lead_date: localIso(), next_follow_up: '', remark: '',
 })
@@ -37,7 +38,7 @@ export default function HrLeadForm() {
   useEffect(() => {
     if (!lead || ready) return
     setF({
-      campus: lead.campus, company: lead.company, hr_name: lead.hr_name, hr_mobile: lead.hr_mobile, hr_email: lead.hr_email, address: lead.address,
+      campus: lead.campus, company: lead.company, contacts: leadContacts(lead).length ? leadContacts(lead) : [blankContact()], address: lead.address,
       lead_source: lead.lead_source, technology: lead.technology, coordinator: lead.coordinator, lead_stage: lead.lead_stage,
       lead_date: lead.lead_date, next_follow_up: lead.next_follow_up ?? '', remark: lead.remark,
     })
@@ -51,17 +52,22 @@ export default function HrLeadForm() {
   if (!id && !canEditPipeline) return <p className="text-vs-mute">Only special and approved admins can add HR leads. <Link to="/admin/hr-leads" className="text-vs-accent">Back</Link></p>
 
   const editable = lead ? canEditPipelineIn(staff, lead.campus) : canEditPipeline
-  const set = (k: keyof Form) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const set = (k: Exclude<keyof Form, 'contacts'>) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const setContact = (i: number, k: keyof HrContact) => (e: { target: { value: string } }) =>
+    setF({ ...f, contacts: f.contacts.map((c, j) => (j === i ? { ...c, [k]: e.target.value } : c)) })
+  const addContact = () => setF({ ...f, contacts: [...f.contacts, blankContact()] })
+  const removeContact = (i: number) => setF({ ...f, contacts: f.contacts.length > 1 ? f.contacts.filter((_, j) => j !== i) : [blankContact()] })
   const coordinators = [...new Set([...d.leads.map(l => l.coordinator), ...d.positions.map(p => p.coordinator ?? ''), profile?.full_name ?? ''].filter(Boolean))].sort()
   const drives = lead ? d.positions.filter(p => p.hr_lead_id === lead.id) : []
 
   async function save(e: FormEvent) {
     e.preventDefault(); setErr(null)
     if (!f.campus) return setErr('Pick the college this lead is for.')
-    if (f.hr_mobile && !/^\+?[0-9][0-9\s-]{8,14}$/.test(f.hr_mobile.trim())) return setErr('Mobile number should be 10 digits (a +country code is fine).')
+    const badMobile = f.contacts.find(c => c.mobile.trim() && !/^\+?[0-9][0-9\s-]{8,14}$/.test(c.mobile.trim()))
+    if (badMobile) return setErr(`Mobile number of ${badMobile.name.trim() || 'a contact'} should be 10 digits (a +country code is fine).`)
     setBusy(true)
     const row = {
-      campus: f.campus, company: f.company.trim(), hr_name: f.hr_name.trim(), hr_mobile: f.hr_mobile.trim(), hr_email: f.hr_email.trim().toLowerCase(),
+      campus: f.campus, company: f.company.trim(), ...contactsToColumns(f.contacts),
       address: f.address.trim(), lead_source: f.lead_source, technology: f.technology, coordinator: f.coordinator.trim(), lead_stage: f.lead_stage,
       lead_date: f.lead_date, next_follow_up: f.next_follow_up || null, remark: f.remark, updated_at: new Date().toISOString(),
     }
@@ -86,11 +92,28 @@ export default function HrLeadForm() {
             <h2 className="section-title mb-4"><Icon name="building" />Company Information</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-4">
               <Field label="Company name" required><input className="input" placeholder="Enter company name" value={f.company} onChange={set('company')} required /></Field>
-              <Field label="HR / contact person"><input className="input" placeholder="Enter HR name" value={f.hr_name} onChange={set('hr_name')} /></Field>
-              <Field label="Mobile number"><input className="input" type="tel" inputMode="tel" placeholder="10 digit mobile number" value={f.hr_mobile} onChange={set('hr_mobile')} /></Field>
-              <Field label="Email address"><input className="input" type="email" placeholder="Enter email address" value={f.hr_email} onChange={set('hr_email')} /></Field>
-              <Field label="Company address / location" className="sm:col-span-2 lg:col-span-4">
+              <Field label="Company address / location" className="sm:col-span-2 lg:col-span-3">
                 <textarea className="input h-20" placeholder="City, area or complete company address" value={f.address} onChange={set('address')} /></Field>
+            </div>
+          </div>
+
+          <div className="border-t border-vs-border pt-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
+              <h2 className="section-title whitespace-nowrap"><Icon name="users" />Contact persons</h2>
+              <span className="text-xs text-vs-mute">The first one is the main contact</span>
+              {editable && <button type="button" className="btn-ghost ml-auto inline-flex items-center gap-1.5 whitespace-nowrap" onClick={addContact}><Icon name="plus" />Add contact</button>}
+            </div>
+            <div className="space-y-3">
+              {f.contacts.map((c, i) => (
+                <div key={i} className="grid sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-x-5 gap-y-3 items-end rounded-xl border border-vs-border p-3">
+                  <Field label={i === 0 ? 'HR / contact person (main)' : `Contact ${i + 1}`}><input className="input" placeholder="Name" value={c.name} onChange={setContact(i, 'name')} /></Field>
+                  <Field label="Designation"><input className="input" placeholder="e.g. HR Manager" value={c.designation} onChange={setContact(i, 'designation')} /></Field>
+                  <Field label="Mobile number"><input className="input" type="tel" inputMode="tel" placeholder="10 digit mobile number" value={c.mobile} onChange={setContact(i, 'mobile')} /></Field>
+                  <Field label="Email address"><input className="input" type="email" placeholder="Email address" value={c.email} onChange={setContact(i, 'email')} /></Field>
+                  {editable && <button type="button" className="btn-ghost text-rose-500 h-10" aria-label={`Remove contact ${i + 1}`} title="Remove contact"
+                    onClick={() => removeContact(i)} disabled={f.contacts.length === 1 && !c.name && !c.mobile && !c.email && !c.designation}>Remove</button>}
+                </div>
+              ))}
             </div>
           </div>
 

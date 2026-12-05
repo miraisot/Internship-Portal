@@ -157,6 +157,9 @@ export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
 }
 
 /** HR call details: a company the placement team is in touch with. */
+/** One person at a company (HR, talent acquisition, manager…). */
+export interface HrContact { name: string; designation: string; mobile: string; email: string }
+
 export interface HrLead {
   id: string
   campus: Campus
@@ -164,6 +167,8 @@ export interface HrLead {
   hr_name: string
   hr_mobile: string
   hr_email: string
+  /** Contacts after the main one (hr_name / hr_mobile / hr_email); missing before the database update. */
+  contacts?: HrContact[]
   address: string
   lead_source: LeadSource
   technology: string

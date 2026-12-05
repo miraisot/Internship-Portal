@@ -4,6 +4,7 @@ import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
+import { contactsSearchText, leadContacts } from '../../../lib/contacts'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
@@ -36,7 +37,7 @@ export default function HrLeads() {
       .filter(l => !stage || l.lead_stage === stage)
       .filter(l => !source || l.lead_source === source)
       .filter(l => !dueOnly || (OPEN(l) && !!l.next_follow_up && l.next_follow_up <= today))
-      .filter(l => !needle || [l.company, l.hr_name, l.hr_mobile, l.hr_email, l.technology, l.coordinator, l.address].some(v => v.toLowerCase().includes(needle)))
+      .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator, l.address].some(v => v.toLowerCase().includes(needle)))
   }, [leads, q, stage, source, dueOnly, today])
   const drivesOf = (id: string) => (d?.positions ?? []).filter(p => p.hr_lead_id === id).length
 
@@ -102,7 +103,7 @@ export default function HrLeads() {
                       <Link to={`/admin/hr-leads/${l.id}`} className="font-medium hover:text-vs-accent">{l.company}</Link>
                       <div className="text-xs text-vs-mute max-w-[16rem] truncate" title={l.address}>{l.address || '—'}</div>
                     </td>
-                    <td>{l.hr_name || '—'}<div className="text-xs text-vs-mute">{[l.hr_mobile, l.hr_email].filter(Boolean).join(' · ') || '—'}</div></td>
+                    <td className="min-w-[12rem]"><ContactsCell l={l} /></td>
                     <td>{LEAD_SOURCE_LABELS[l.lead_source]}</td>
                     <td>{l.technology || <span className="text-vs-mute">—</span>}</td>
                     <td>{l.coordinator || <span className="text-vs-mute">—</span>}</td>
@@ -128,5 +129,19 @@ export default function HrLeads() {
         )}
       </section>
     </div>
+  )
+}
+
+function ContactsCell({ l }: { l: HrLead }) {
+  const all = leadContacts(l)
+  if (!all.length) return <span className="text-vs-mute">—</span>
+  return (
+    <ul className="space-y-1.5">{all.map((c, i) => (
+      <li key={i}>{c.name || '—'}{c.designation && <span className="text-xs text-vs-mute"> · {c.designation}</span>}
+        <div className="text-xs flex flex-wrap gap-x-2">
+          {c.mobile && <a className="text-vs-accent hover:underline" href={`tel:${c.mobile.replace(/[^\d+]/g, '')}`}>{c.mobile}</a>}
+          {c.email && <a className="text-vs-accent hover:underline break-all" href={`mailto:${c.email}`}>{c.email}</a>}
+        </div></li>
+    ))}</ul>
   )
 }

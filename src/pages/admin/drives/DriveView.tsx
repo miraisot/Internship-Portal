@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, fetchAll, downloadCsv } from '../../../lib/supabase'
 import { fmtDate, fmtDateTime } from '../../../lib/useStudentData'
 import { usePlacementData, todayIso } from '../../../lib/placementData'
@@ -30,6 +30,7 @@ export default function DriveView() {
   const { id } = useParams()
   const { d, error, newSchemaMissing, reload } = usePlacementData()
   const canEdit = useCanEditDrive()
+  const nav = useNavigate()
   const [err, setErr] = useState<string | null>(null)
 
   const run: Run = async q => {
@@ -43,6 +44,19 @@ export default function DriveView() {
   if (!p) return <p className="text-vs-mute">Drive not found, or not open to your college. <Link to="/admin/drives" className="text-vs-accent">Back to drives</Link></p>
 
   const editable = canEdit(p)
+  async function remove(p: Position) {
+    const n = d!.apps.filter(a => a.position_id === p.id).length
+    const what = n ? `
+
+This also deletes its ${n} applicant${n === 1 ? '' : 's'}, all round results and the drive notes.` : ''
+    if (!confirm(`Delete the ${p.company} · ${p.role} drive?${what}
+
+This cannot be undone.`)) return
+    const { error } = await supabase.from('ip_positions').delete().eq('id', p.id).select('id')
+      .then(r => (r.error || r.data?.length ? r : { error: { message: 'Not deleted: you can only delete drives open just to your colleges.' } }))
+    if (error) return setErr(error.message)
+    await reload(); nav('/admin/drives')
+  }
   const notes = d.notes.find(x => x.position_id === p.id)
   const lead = p.hr_lead_id ? d.leads.find(l => l.id === p.hr_lead_id) : undefined
   const criteria = [p.min_cgpa != null && `CGPA ${p.min_cgpa}+`, p.max_backlogs != null && `≤ ${p.max_backlogs} backlogs`, p.batches.length > 0 && `Batch ${p.batches.join(', ')}`].filter(Boolean).join(' · ')
@@ -60,9 +74,10 @@ export default function DriveView() {
           <button className="btn-ghost" onClick={() => run(supabase.from('ip_positions').update({ hiring_status: p.hiring_status === 'active' ? 'closed' : 'active' }).eq('id', p.id))}>
             {p.hiring_status === 'active' ? 'Close hiring' : 'Resume hiring'}</button>
           <Link to={`/admin/drives/${p.id}/edit`} className="btn inline-flex items-center gap-1.5"><Icon name="edit" />Edit</Link>
+          <button className="btn-ghost text-rose-500" onClick={() => remove(p)}>Delete</button>
         </>}
       </PageHeader>
-      {!editable && <p className="text-sm text-vs-mute -mt-2">View only: special admins, and approved admins of the drive's one college, can change it.</p>}
+      {!editable && <p className="text-sm text-vs-mute -mt-2">View only: special admins, and approved admins of every college this drive is open to, can change it.</p>}
       {err && <p className="text-sm text-rose-300">{err}</p>}
 
       <div className="grid lg:grid-cols-3 gap-5">

@@ -33,11 +33,15 @@ Both apps use **the same Supabase project**:
 - **Positions** are open to the colleges ticked when posting. Only special admins may leave
   none ticked (= all colleges); other admins tick one or more of their own colleges.
 - **Admins (3 levels, all in `ip_campus_admins`):**
-  - **Special admin** – every college; manages the **Admins** page.
-  - **Approved admin** – one or more colleges; everything a college admin does **plus** editing the
-    hiring pipeline (drives, rounds, round results, applicant status).
+  - **Special admin** – every college; manages the **Admins** page; can delete any data.
+  - **Approved admin** – one or more colleges; everything a college admin does **plus** editing HR
+    call details and the hiring pipeline (drives, rounds, round results, applicant status), and
+    deleting student data of their colleges.
   - **College admin** – one or more colleges; records, approvals, exceptions, cycles, readiness,
     assessments. The hiring pipeline is view-only.
+  - **Deleting student data** (records, profiles, marks, documents, exceptions, applications,
+    round results, scores, resume files) is for special and approved admins only, enforced in the
+    database. College admins can delete a cycle or assessment only while no student data hangs off it.
   - An admin's colleges are stored in `ip_campus_admins.campuses` (`campus` keeps the first, for
     older code). Admins with two or more colleges get the college switcher in the top bar, with
     "All my colleges". They can edit a drive or readiness post only if every college it is open

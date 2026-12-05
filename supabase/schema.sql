@@ -185,6 +185,14 @@ language sql stable security definer set search_path = public as $$
   select coalesce(public.ip_admin_role() = 'special', false);
 $$;
 
+-- Special and approved admins may delete student data; college admins may not.
+-- (Which students is still decided by each table's own policy: approved admins
+-- only reach students of their colleges.)
+create or replace function public.ip_can_delete_student_data() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(public.ip_admin_role() in ('special', 'approved'), false);
+$$;
+
 -- Colleges of the signed-in approved/college admin ('{}' for special admins and students)
 create or replace function public.ip_admin_campuses() returns text[]
 language sql stable security definer set search_path = public as $$
@@ -539,10 +547,11 @@ begin
            (select pr.email from public.profiles pr where pr.id::text = (storage.foldername(name))[1]))))
   );
   drop policy if exists ip_resumes_delete on storage.objects;
+  -- Students delete their own files; special admins any, approved admins their colleges'.
   create policy ip_resumes_delete on storage.objects for delete using (
     bucket_id = 'ip-resumes' and ((storage.foldername(name))[1] = auth.uid()::text
-      or public.ip_can_manage(public.ip_student_campus(
-           (select pr.email from public.profiles pr where pr.id::text = (storage.foldername(name))[1]))))
+      or (public.ip_can_delete_student_data() and public.ip_can_manage(public.ip_student_campus(
+           (select pr.email from public.profiles pr where pr.id::text = (storage.foldername(name))[1])))))
   );
 exception when others then
   -- Tables above are kept; set up the bucket in the dashboard instead.
@@ -846,6 +855,12 @@ create table if not exists public.ip_hr_leads (
   updated_at timestamptz not null default now()
 );
 create index if not exists ip_hr_leads_campus_idx on public.ip_hr_leads (campus, lead_date desc);
+-- More contact people at the same company, after the main one in hr_name / hr_mobile /
+-- hr_email: [{"name", "designation", "mobile", "email"}, ...]
+alter table public.ip_hr_leads add column if not exists contacts jsonb not null default '[]'::jsonb;
+alter table public.ip_hr_leads drop constraint if exists ip_hr_leads_contacts_check;
+alter table public.ip_hr_leads add constraint ip_hr_leads_contacts_check
+  check (jsonb_typeof(contacts) = 'array' and jsonb_array_length(contacts) <= 20);
 alter table public.ip_hr_leads enable row level security;
 drop policy if exists ip_hr_leads_read on public.ip_hr_leads;
 create policy ip_hr_leads_read on public.ip_hr_leads for select using (public.ip_can_manage(campus));
@@ -1014,6 +1029,48 @@ grant select, insert, update, delete on
   public.ip_hr_leads, public.ip_position_notes
   to authenticated;
 grant select on public.ip_audit_log to authenticated;   -- written only by triggers / ip_log_export
+-- ---------- Deleting student data: special and approved admins --------------
+-- College admins keep every other power (view, add, update) in their colleges,
+-- but only special and approved admins can delete a student's data. Restrictive
+-- policies are ANDed with the permissive ones above, so they only take rights away.
+-- A student's own email still passes, so students keep the deletes they already
+-- had (e.g. their own pending documents).
+do $nodelete$
+declare t text;
+begin
+  foreach t in array array['ip_student_records','ip_student_profiles','ip_marks','ip_documents',
+      'ip_exceptions','ip_applications','ip_position_applications','ip_round_results','ip_assessment_scores'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_delete_guard', t);
+    execute format('create policy %I on public.%I as restrictive for delete
+                      using (public.ip_can_delete_student_data() or lower(email) = public.current_email())', t || '_delete_guard', t);
+  end loop;
+end
+$nodelete$;
+
+-- Deleting a drive, round, cycle or assessment also deletes the student data under
+-- it, so college admins may delete one only while it has none.
+create or replace function public.ip_has_student_data(p_kind text, p_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case p_kind
+    when 'position'   then exists (select 1 from public.ip_position_applications where position_id = p_id)
+    when 'round'      then exists (select 1 from public.ip_round_results where round_id = p_id)
+    when 'cycle'      then exists (select 1 from public.ip_applications where cycle_id = p_id)
+    when 'assessment' then exists (select 1 from public.ip_assessment_scores where assessment_id = p_id)
+    else true end;
+$$;
+drop policy if exists ip_positions_delete_guard on public.ip_positions;
+create policy ip_positions_delete_guard on public.ip_positions as restrictive for delete
+  using (public.ip_can_delete_student_data() or not public.ip_has_student_data('position', id));
+drop policy if exists ip_rounds_delete_guard on public.ip_rounds;
+create policy ip_rounds_delete_guard on public.ip_rounds as restrictive for delete
+  using (public.ip_can_delete_student_data() or not public.ip_has_student_data('round', id));
+drop policy if exists ip_cycles_delete_guard on public.ip_cycles;
+create policy ip_cycles_delete_guard on public.ip_cycles as restrictive for delete
+  using (public.ip_can_delete_student_data() or not public.ip_has_student_data('cycle', id));
+drop policy if exists ip_assessments_delete_guard on public.ip_assessments;
+create policy ip_assessments_delete_guard on public.ip_assessments as restrictive for delete
+  using (public.ip_can_delete_student_data() or not public.ip_has_student_data('assessment', id));
+
 -- Postgres (and Supabase's default privileges) let anyone, signed out
 -- included, call a new function. Portal functions are for signed-in users
 -- only; RLS policies call the helpers, so authenticated keeps them.
