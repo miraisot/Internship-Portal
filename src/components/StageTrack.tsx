@@ -18,7 +18,7 @@ export default function StageTrack({ stage }: { stage: Stage }) {
         return (
           <li key={s.key} className={`px-2 py-1 rounded border ${
             state === 'done' ? 'border-emerald-700 text-emerald-200 bg-emerald-900/30'
-            : state === 'now' ? 'border-vs-accent text-white bg-vs-panel'
+            : state === 'now' ? 'border-vs-accent text-vs-text font-medium bg-vs-panel'
             : 'border-vs-border text-vs-mute'}`}>
             {i + 1}. {s.label}
           </li>

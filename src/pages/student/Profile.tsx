@@ -22,7 +22,7 @@ export default function Profile() {
       <div className="flex flex-wrap gap-1 border-b border-vs-border">
         {TABS.map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)}
-            className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-vs-accent text-white' : 'border-transparent text-vs-mute hover:text-vs-text'}`}>{label}</button>
+            className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-vs-accent text-vs-text font-medium' : 'border-transparent text-vs-mute hover:text-vs-text'}`}>{label}</button>
         ))}
       </div>
       {tab === 'documents' && <Documents />}

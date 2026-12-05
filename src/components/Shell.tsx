@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/supabase'
@@ -10,55 +10,45 @@ import { ADMIN_ROLE_LABELS, type Campus, type HrLead } from '../lib/types'
 import { Icon, type IconName } from './icons'
 import SnapshotBar from './SnapshotBar'
 
-const link = ({ isActive }: { isActive: boolean }) =>
-  `px-3 py-1.5 rounded text-sm ${isActive ? 'bg-vs-panel text-white' : 'text-vs-mute hover:text-vs-text'}`
-
 export default function Shell({ admin }: { admin?: boolean }) {
   return admin
     ? <AdminCampusProvider><AdminFrame /></AdminCampusProvider>
     : <StudentDataProvider><Frame /></StudentDataProvider>
 }
 
-/** Student quick snapshot, always visible under the header (no separate page). */
-function StudentSnapshot() {
-  const { snapshot } = useStudentData()
-  return <div className="px-4 pb-3 pt-1 max-w-6xl mx-auto w-full"><SnapshotBar s={snapshot} /></div>
-}
+interface NavItem { to: string; label: string; icon: IconName; superOnly?: boolean; badge?: 'overdue'; end?: boolean }
+type NavGroup = { title?: string; items: NavItem[] }
 
+// ---------------------------------------------------------------- student
+
+const STUDENT_NAV: NavGroup[] = [
+  { items: [{ to: '/', label: 'Eligibility', icon: 'dashboard', end: true }] },
+  { title: 'My placement', items: [
+    { to: '/profile', label: 'Profile', icon: 'idcard' },
+    { to: '/drives', label: 'Hiring pipeline', icon: 'briefcase' },
+    { to: '/readiness', label: 'Readiness', icon: 'book' },
+    { to: '/assessments', label: 'Assessments', icon: 'award' },
+    { to: '/exceptions', label: 'Exceptions', icon: 'alert' },
+  ] },
+]
+
+/** Student pages: the admin console's frame, with the student's college and their snapshot on every page. */
 function Frame() {
-  const { profile, staff, isStaff, signOut } = useAuth()
+  const { staff } = useAuth()
+  const { snapshot } = useStudentData()
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="brand-header">
-        <div className="px-4 py-2 flex flex-wrap items-center gap-2">
-          <img src="/mirai-logo.svg" alt="Mirai" className="h-6 mr-2" />
-          <span className="font-semibold">Internships</span>
-          {staff.campus && <span className="pill-info mr-3">{staff.campus}</span>}
-          <nav className="flex flex-wrap gap-1">
-            <NavLink to="/" end className={link}>Eligibility</NavLink>
-            <NavLink to="/profile" className={link}>Profile</NavLink>
-            <NavLink to="/drives" className={link}>Hiring pipeline</NavLink>
-            <NavLink to="/readiness" className={link}>Readiness</NavLink>
-            <NavLink to="/assessments" className={link}>Assessments</NavLink>
-            <NavLink to="/exceptions" className={link}>Exceptions</NavLink>
-          </nav>
-          <div className="ml-auto flex items-center gap-2 text-sm">
-            {isStaff && <NavLink to="/admin" className="btn-ghost">Admin</NavLink>}
-            <span className="text-vs-mute hidden sm:inline">{profile?.email}</span>
-            <button className="btn-ghost" onClick={signOut}>Sign out</button>
-          </div>
-        </div>
-        <StudentSnapshot />
-      </header>
-      <main className="flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6"><Outlet /></main>
-    </div>
+    <AppFrame nav={onNavigate => <SideNav groups={STUDENT_NAV} onNavigate={onNavigate} />}
+      bar={staff.campus ? <CollegeBadge campus={staff.campus} /> : <span className="text-sm text-vs-mute">No college on record yet</span>}
+      menu={<ProfileMenu student />}>
+      <div className="mb-6"><SnapshotBar s={snapshot} /></div>
+      <Outlet />
+    </AppFrame>
   )
 }
 
 // ---------------------------------------------------------------- admin
 
-interface NavItem { to: string; label: string; icon: IconName; superOnly?: boolean; badge?: 'overdue' }
-const NAV: Array<{ title?: string; items: NavItem[] }> = [
+const NAV: NavGroup[] = [
   { items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' }] },
   { title: 'Placement', items: [
     { to: '/admin/hr-leads', label: 'HR Call Details', icon: 'phone' },
@@ -105,7 +95,7 @@ function useOverdueCount() {
   return leads.filter(l => inView(l.campus) && dueOf(l, today) === 'overdue').length
 }
 
-function Sidebar({ onNavigate }: { onNavigate: () => void }) {
+function AdminSidebar({ onNavigate }: { onNavigate: () => void }) {
   const { staff } = useAuth()
   const { pathname, search } = useLocation()
   const overdue = useOverdueCount()
@@ -113,6 +103,14 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const onOverdue = pathname === '/admin/tasks' && new URLSearchParams(search).get('view') === 'overdue'
   const activeOf = (it: NavItem, isActive: boolean) =>
     it.to.startsWith('/admin/tasks') ? pathname === '/admin/tasks' && it.to.includes('view=overdue') === onOverdue : isActive
+  const groups = NAV.map(g => ({ ...g, items: g.items.filter(it => !it.superOnly || staff.super) }))
+  return <SideNav groups={groups} onNavigate={onNavigate} activeOf={activeOf} badge={it => (it.badge === 'overdue' ? overdue : 0)} />
+}
+
+function SideNav({ groups, onNavigate, activeOf = (_, a) => a, badge = () => 0 }: {
+  groups: NavGroup[]; onNavigate: () => void
+  activeOf?: (it: NavItem, isActive: boolean) => boolean; badge?: (it: NavItem) => number
+}) {
   const item = (it: NavItem) => ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 px-3 py-2 rounded-lg text-[14px] transition-colors ${activeOf(it, isActive)
       ? 'bg-vs-accent/10 text-vs-accent font-semibold'
@@ -123,19 +121,22 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <img src="/mirai-logo.svg" alt="Mirai Placements" className="h-6" />
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-        {NAV.map((g, i) => (
+        {groups.map((g, i) => (
           <div key={i}>
             {g.title && <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-vs-mute/80">{g.title}</div>}
             <div className="space-y-0.5">
-              {g.items.filter(it => !it.superOnly || staff.super).map(it => (
-                <NavLink key={it.to} to={it.to} className={item(it)} onClick={onNavigate}>
-                  <Icon name={it.icon} className="w-[18px] h-[18px] shrink-0" />{it.label}
-                  {it.badge === 'overdue' && overdue > 0 && (
-                    <span className="ml-auto min-w-[1.375rem] h-5 px-1.5 grid place-items-center rounded-full bg-rose-600 text-white text-[11px] font-semibold"
-                      aria-label={`${overdue} overdue`}>{overdue > 99 ? '99+' : overdue}</span>
-                  )}
-                </NavLink>
-              ))}
+              {g.items.map(it => {
+                const n = badge(it)
+                return (
+                  <NavLink key={it.to} to={it.to} end={it.end} className={item(it)} onClick={onNavigate}>
+                    <Icon name={it.icon} className="w-[18px] h-[18px] shrink-0" />{it.label}
+                    {n > 0 && (
+                      <span className="ml-auto min-w-[1.375rem] h-5 px-1.5 grid place-items-center rounded-full bg-rose-600 text-white text-[11px] font-semibold"
+                        aria-label={`${n} overdue`}>{n > 99 ? '99+' : n}</span>
+                    )}
+                  </NavLink>
+                )
+              })}
             </div>
           </div>
         ))}
@@ -147,13 +148,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 /** College filter for the whole console. Fixed to their own college for approved / college admins. */
 function CampusSwitch() {
   const { campus, setCampus, fixed, colleges, allLabel } = useAdminCampus()
-  if (fixed) {
-    return (
-      <span className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-mirai-blue to-mirai-teal px-4 py-2 text-sm font-medium text-white shadow-sm">
-        <Icon name="building" />{fixed}
-      </span>
-    )
-  }
+  if (fixed) return <CollegeBadge campus={fixed} />
   return (
     <label className="relative inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-mirai-blue to-mirai-teal pl-4 pr-9 py-2 text-sm font-medium text-white shadow-sm cursor-pointer">
       <Icon name="filter" />
@@ -168,8 +163,16 @@ function CampusSwitch() {
   )
 }
 
-function ProfileMenu() {
-  const { profile, staff, signOut } = useAuth()
+function CollegeBadge({ campus }: { campus: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-mirai-blue to-mirai-teal px-4 py-2 text-sm font-medium text-white shadow-sm">
+      <Icon name="building" />{campus}
+    </span>
+  )
+}
+
+function ProfileMenu({ student }: { student?: boolean }) {
+  const { profile, staff, isStaff, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -179,7 +182,8 @@ function ProfileMenu() {
   }, [])
   const name = profile?.full_name || profile?.email || ''
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(s => s[0]!.toUpperCase()).join('')
-  const role = staff.role ? ADMIN_ROLE_LABELS[staff.role] : 'Admin'
+  const role = student ? 'Student' : staff.role ? ADMIN_ROLE_LABELS[staff.role] : 'Admin'
+  const scope = student ? (staff.campus ? ` · ${staff.campus}` : '') : staff.super ? ' · All colleges' : staff.admin_campuses.length ? ` · ${staff.admin_campuses.join(', ')}` : ''
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen(!open)} className="flex items-center gap-3 rounded-full pl-1 pr-2 py-1 hover:bg-vs-panel" aria-haspopup="menu" aria-expanded={open}>
@@ -197,9 +201,10 @@ function ProfileMenu() {
         <div role="menu" className="absolute right-0 mt-2 w-64 rounded-xl border border-vs-border bg-vs-card shadow-lg p-2 z-30">
           <div className="px-3 py-2 border-b border-vs-border mb-1">
             <div className="text-sm font-medium truncate">{profile?.email}</div>
-            <div className="text-xs text-vs-mute">{role}{staff.super ? ' · All colleges' : staff.admin_campuses.length ? ` · ${staff.admin_campuses.join(', ')}` : ''}</div>
+            <div className="text-xs text-vs-mute">{role}{scope}</div>
           </div>
-          <NavLink to="/" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel" role="menuitem"><Icon name="eye" />Student view</NavLink>
+          {!student && <NavLink to="/" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel" role="menuitem"><Icon name="eye" />Student view</NavLink>}
+          {student && isStaff && <NavLink to="/admin" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel" role="menuitem"><Icon name="shield" />Admin console</NavLink>}
           <button onClick={signOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-vs-panel text-rose-600" role="menuitem"><Icon name="logout" />Sign out</button>
         </div>
       )}
@@ -208,6 +213,17 @@ function ProfileMenu() {
 }
 
 function AdminFrame() {
+  return (
+    <AppFrame nav={onNavigate => <AdminSidebar onNavigate={onNavigate} />} bar={<CampusSwitch />} menu={<ProfileMenu />}>
+      <Outlet />
+    </AppFrame>
+  )
+}
+
+/** Light frame shared by the admin console and the student pages: sidebar (a drawer on small screens) and a top bar. */
+function AppFrame({ nav, bar, menu: profileMenu, children }: {
+  nav: (onNavigate: () => void) => ReactNode; bar: ReactNode; menu: ReactNode; children: ReactNode
+}) {
   const [menu, setMenu] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
@@ -215,7 +231,7 @@ function AdminFrame() {
     <div className="theme-light min-h-screen bg-vs-bg text-vs-text">
       {/* Sidebar: fixed on large screens, a drawer on small ones */}
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-vs-sidebar border-r border-vs-border transition-transform lg:translate-x-0 ${menu ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}>
-        <Sidebar onNavigate={() => setMenu(false)} />
+        {nav(() => setMenu(false))}
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMenu(false)} />}
 
@@ -223,11 +239,11 @@ function AdminFrame() {
         <header className="sticky top-0 z-20 px-4 sm:px-6 pt-4">
           <div className="h-16 flex items-center gap-3 rounded-2xl bg-white border border-vs-border/70 shadow-[0_1px_3px_rgba(16,24,64,0.06)] px-4">
             <button className="lg:hidden p-2 rounded-lg hover:bg-vs-panel" onClick={() => setMenu(true)} aria-label="Open menu"><Icon name="menu" className="w-5 h-5" /></button>
-            <CampusSwitch />
-            <div className="ml-auto"><ProfileMenu /></div>
+            {bar}
+            <div className="ml-auto">{profileMenu}</div>
           </div>
         </header>
-        <main className="px-4 sm:px-6 py-6 max-w-[1400px]"><Outlet /></main>
+        <main className="px-4 sm:px-6 py-6 max-w-[1400px]">{children}</main>
       </div>
     </div>
   )
