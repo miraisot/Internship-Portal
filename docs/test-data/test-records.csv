@@ -1,0 +1,8 @@
+email,name,uid,year,attendance_pct,cgpa,last_sem_sgpa,backlogs,last_cheating_date,last_disciplinary_date,campus,batch,branch,semester
+student1@example.edu,Test Eligible RGIB,T001,2,82,8.6,8.7,0,,,RGIB,2024-28,CSE,3
+student2@example.edu,Test Low Attendance RGIB,T002,2,60,8.9,9.0,0,,,RGIB,2024-28,CSE,3
+student3@example.edu,Test Backlog RGIB,T003,3,90,7.5,7.8,1,,,RGIB,2023-27,CSE,5
+student4@example.edu,Test Cheating RGIB,T004,3,88,8.4,8.5,0,2026-11-01,,RGIB,2023-27,CSE,5
+student5@example.edu,Test First Year JU,T005,1,95,9.2,9.2,0,,,JU,2025-29,CSE,1
+student6@example.edu,Test Eligible JU,T006,2,79,8.1,8.3,0,,,JU,2024-28,AIML,3
+student7@example.edu,Test Eligible Hi-Tech,T007,2,85,8.8,8.8,0,,,Hi-Tech,2024-28,CSE,3
