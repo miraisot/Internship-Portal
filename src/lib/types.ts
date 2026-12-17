@@ -162,7 +162,14 @@ export interface HrContact { name: string; designation: string; mobile: string; 
 
 export interface HrLead {
   id: string
-  campus: Campus
+  /** Main college (the first one picked), which decides who may edit; null when only an outside college is set. */
+  campus: Campus | null
+  /** Every portal college this lead is for, main one first; missing before the database update. */
+  campuses?: Campus[]
+  /** "Others": a college outside the portal, as typed; missing before the database update. */
+  other_college?: string
+  /** Hybrid, onsite or remote; missing before the database update. */
+  work_mode?: WorkMode | ''
   company: string
   hr_name: string
   hr_mobile: string
@@ -181,6 +188,8 @@ export interface HrLead {
   updated_at: string
 }
 
+export type WorkMode = 'onsite' | 'hybrid' | 'remote'
+export const WORK_MODE_LABELS: Record<WorkMode, string> = { onsite: 'Onsite', hybrid: 'Hybrid', remote: 'Remote' }
 export type AdminRole = 'special' | 'approved' | 'college'
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   special: 'Special admin', approved: 'Approved admin', college: 'College admin',

@@ -5,6 +5,7 @@ import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
 import { contactsSearchText, contactText, leadContacts } from '../../../lib/contacts'
+import { leadCollegeText, leadInView } from '../../../lib/leads'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { addDays, appendRemark, daysLate, dueOf, DUE_LABELS, isOpenLead, type Due } from '../../../lib/tasks'
@@ -34,7 +35,7 @@ export default function Tasks() {
   const today = todayIso()
   const canEdit = (l: HrLead) => canEditPipelineIn(staff, l.campus)
 
-  const tasks = useMemo(() => (d?.leads ?? []).filter(l => inView(l.campus) && isOpenLead(l)), [d, inView])
+  const tasks = useMemo(() => (d?.leads ?? []).filter(l => leadInView(l, inView) && isOpenLead(l)), [d, inView])
   const count = (v: View) => (v === 'all' ? tasks.length : tasks.filter(l => dueOf(l, today) === v).length)
   const coordinators = useMemo(() => [...new Set(tasks.map(l => l.coordinator.trim()).filter(Boolean))].sort(), [tasks])
   const rows = useMemo(() => {
@@ -114,7 +115,7 @@ export default function Tasks() {
                       <td>{LEAD_STAGE_LABELS[l.lead_stage]}</td>
                       <td>{l.coordinator || <span className="text-vs-mute">—</span>}</td>
                       <td className="max-w-[18rem]"><div className="text-xs text-vs-mute line-clamp-2" title={l.remark}>{last || '—'}</div></td>
-                      {!campus && <td className="whitespace-nowrap">{l.campus}</td>}
+                      {!campus && <td className="whitespace-nowrap">{leadCollegeText(l)}</td>}
                       <td className="text-right whitespace-nowrap">
                         {canEdit(l)
                           ? <button className="btn-sm inline-flex items-center gap-1" onClick={() => setOpen(l.id)} aria-haspopup="dialog">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/supabase'
+import { leadInView } from '../lib/leads'
 import { todayIso } from '../lib/placementData'
 import { dueOf } from '../lib/tasks'
 import { StudentDataProvider, useStudentData } from '../lib/useStudentData'
@@ -84,16 +85,16 @@ function useOverdueCount() {
   const { staff } = useAuth()
   const { inView } = useAdminCampus()
   const { pathname, search } = useLocation()
-  const [leads, setLeads] = useState<Pick<HrLead, 'campus' | 'lead_stage' | 'next_follow_up'>[]>([])
+  const [leads, setLeads] = useState<Pick<HrLead, 'campus' | 'campuses' | 'lead_stage' | 'next_follow_up'>[]>([])
   useEffect(() => {
     let live = true
-    fetchAll<Pick<HrLead, 'campus' | 'lead_stage' | 'next_follow_up'>>((a, b) =>
-      supabase.from('ip_hr_leads').select('campus, lead_stage, next_follow_up').not('next_follow_up', 'is', null).range(a, b))
+    fetchAll<Pick<HrLead, 'campus' | 'campuses' | 'lead_stage' | 'next_follow_up'>>((a, b) =>
+      supabase.from('ip_hr_leads').select('campus, campuses, lead_stage, next_follow_up').not('next_follow_up', 'is', null).range(a, b))
       .then(r => { if (live) setLeads(r) }, () => { if (live) setLeads([]) })   // table missing before db:apply
     return () => { live = false }
   }, [pathname, search, staff])
   const today = todayIso()
-  return leads.filter(l => inView(l.campus) && dueOf(l, today) === 'overdue').length
+  return leads.filter(l => leadInView(l, inView) && dueOf(l, today) === 'overdue').length
 }
 
 function AdminSidebar({ onNavigate }: { onNavigate: () => void }) {

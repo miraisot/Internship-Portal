@@ -2,8 +2,9 @@
 import { driveProgress, outcomeOf, type Outcome } from './pipeline.ts'
 import { daysLate, dueOf, DUE_LABELS, isOpenLead } from './tasks.ts'
 import { contactText } from './contacts.ts'
+import { leadCollegeText, leadInView } from './leads.ts'
 import {
-  CAMPUSES, DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS,
+  CAMPUSES, DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS, WORK_MODE_LABELS,
   type Campus, type HrLead, type Position, type PositionApplication, type Round, type RoundResult, type StudentRecord,
 } from './types.ts'
 
@@ -55,7 +56,7 @@ export function scoped(d: ReportData, s: Scope) {
     const dp = driveProgress(position, app, d.rounds, d.results)
     applicants.push({ app, position, record, outcome: outcomeOf(dp), where: dp.where, status: dp.status })
   }
-  return { positions, applicants, leads: d.leads.filter(l => s.inView(l.campus)), recordOf }
+  return { positions, applicants, leads: d.leads.filter(l => leadInView(l, s.inView)), recordOf }
 }
 
 /** Students with an offer: accepted (Joined) or offered (Selected). */
@@ -107,8 +108,8 @@ const otherContacts = (l: HrLead) => (l.contacts ?? []).map(contactText).filter(
 
 export function leadsTable(leads: HrLead[], today: string): Table {
   return {
-    header: ['company', 'hr_name', 'hr_mobile', 'hr_email', 'other_contacts', 'address', 'college', 'source', 'technology', 'coordinator', 'stage', 'lead_date', 'next_follow_up', 'follow_up', 'remark'],
-    rows: leads.map(l => [l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), l.address, l.campus, LEAD_SOURCE_LABELS[l.lead_source], l.technology, l.coordinator,
+    header: ['company', 'hr_name', 'hr_mobile', 'hr_email', 'other_contacts', 'address', 'college', 'mode', 'source', 'technology', 'coordinator', 'stage', 'lead_date', 'next_follow_up', 'follow_up', 'remark'],
+    rows: leads.map(l => [l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), l.address, leadCollegeText(l), l.work_mode ? WORK_MODE_LABELS[l.work_mode] : '', LEAD_SOURCE_LABELS[l.lead_source], l.technology, l.coordinator,
       LEAD_STAGE_LABELS[l.lead_stage], l.lead_date, l.next_follow_up ?? '', DUE_LABELS[dueOf(l, today)], l.remark]),
   }
 }
@@ -119,7 +120,7 @@ export function followUpsTable(leads: HrLead[], today: string): Table {
     .sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!))
   return {
     header: ['next_follow_up', 'days_late', 'company', 'hr_name', 'hr_mobile', 'hr_email', 'other_contacts', 'college', 'coordinator', 'stage', 'remark'],
-    rows: due.map(l => [l.next_follow_up, daysLate(l.next_follow_up, today), l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), l.campus, l.coordinator, LEAD_STAGE_LABELS[l.lead_stage], l.remark]),
+    rows: due.map(l => [l.next_follow_up, daysLate(l.next_follow_up, today), l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), leadCollegeText(l), l.coordinator, LEAD_STAGE_LABELS[l.lead_stage], l.remark]),
   }
 }
 

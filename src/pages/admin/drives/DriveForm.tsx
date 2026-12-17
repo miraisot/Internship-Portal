@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
+import { leadCollegeText, leadColleges, leadInView } from '../../../lib/leads'
 import { usePlacementData } from '../../../lib/placementData'
 import {
   COMPANY_RATING_LABELS, DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, TECHNOLOGIES,
@@ -45,7 +46,7 @@ function CompanyPicker({ value, leads, onPick }: { value: string; leads: HrLead[
             <li key={l.id}>
               <button type="button" className="w-full text-left px-3 py-2 hover:bg-vs-panel" onClick={() => { onPick(l.company, l); setOpen(false) }}>
                 <div className="text-sm font-medium">{l.company}</div>
-                <div className="text-xs text-vs-mute">{[l.hr_name, l.technology, l.campus].filter(Boolean).join(' · ')}</div>
+                <div className="text-xs text-vs-mute">{[l.hr_name, l.technology, leadCollegeText(l)].filter(Boolean).join(' · ')}</div>
               </button>
             </li>
           ))}
@@ -61,7 +62,7 @@ export default function DriveForm() {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const { staff, canEditPipeline } = useAuth()
-  const { campus, fixed: fixedCampus, colleges } = useAdminCampus()
+  const { campus, fixed: fixedCampus, colleges, inView } = useAdminCampus()
   const { d, error, newSchemaMissing } = usePlacementData()
   const canEdit = useCanEditDrive()
   const [f, setF] = useState<Form>(blank)
@@ -91,13 +92,16 @@ export default function DriveForm() {
       const lead = d.leads.find(l => l.id === params.get('lead'))
       if (lead) {
         setF(x => ({ ...x, company: lead.company, hr_lead_id: lead.id, technology: lead.technology, coordinator: lead.coordinator, location: lead.address.split(',').at(-1)?.trim() ?? '' }))
-        if (!fixedCampus) setCampuses([lead.campus])
+        // The lead's colleges this admin manages. None (an outside college only): keep the current
+        // choice, because an empty list would open the drive to every college.
+        const cs = leadColleges(lead).filter(c => colleges.includes(c))
+        if (!fixedCampus && cs.length) setCampuses(cs)
       }
     }
     setReady(true)
-  }, [d, existing, ready, params, fixedCampus])
+  }, [d, existing, ready, params, fixedCampus, colleges])
 
-  const leads = useMemo(() => (d?.leads ?? []).filter(l => fixedCampus ? l.campus === fixedCampus : !campus || l.campus === campus), [d, campus, fixedCampus])
+  const leads = useMemo(() => (d?.leads ?? []).filter(l => leadInView(l, inView)), [d, inView])
   const suggest = (k: 'location' | 'coordinator') => [...new Set((d?.positions ?? []).map(p => p[k] ?? '').filter(Boolean))].sort()
 
   if (!canEditPipeline) return <Navigate to="/admin/drives" replace />

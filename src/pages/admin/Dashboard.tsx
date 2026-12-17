@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useAdminCampus } from '../../lib/adminCampus'
+import { leadInView } from '../../lib/leads'
 import { localIso, todayIso, usePlacementData } from '../../lib/placementData'
 import { driveProgress, outcomeOf } from '../../lib/pipeline'
 import { fmtDate, fmtDateTime } from '../../lib/useStudentData'
@@ -55,7 +56,7 @@ export default function Dashboard() {
     }).filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)
 
     const today = todayIso()
-    const leads = d.leads.filter(l => inView(l.campus))
+    const leads = d.leads.filter(l => leadInView(l, inView))
     const due = leads.filter(l => l.next_follow_up && l.next_follow_up <= today && !CLOSED_LEAD.includes(l.lead_stage))
       .sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!))
     const ids = new Set(all.drives.map(p => p.id))

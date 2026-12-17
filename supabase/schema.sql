@@ -830,8 +830,9 @@ drop policy if exists ip_ascore_self_read on public.ip_assessment_scores;
 create policy ip_ascore_self_read on public.ip_assessment_scores for select using (lower(email) = public.current_email());
 
 -- ---------- HR call details (company leads) ---------------------------------
--- Companies the placement team is talking to. One college per lead. Special
--- and approved admins edit; college admins of that college read.
+-- Companies the placement team is talking to. A lead can be for several colleges
+-- (campuses) and / or one outside the portal (other_college). Admins of any of its
+-- colleges read it; special admins and approved admins of its main college (campus) edit.
 -- (HR contact columns are hr_*: the audit trigger reads "email" as a student.)
 create table if not exists public.ip_hr_leads (
   id uuid primary key default gen_random_uuid(),
@@ -861,9 +862,49 @@ alter table public.ip_hr_leads add column if not exists contacts jsonb not null 
 alter table public.ip_hr_leads drop constraint if exists ip_hr_leads_contacts_check;
 alter table public.ip_hr_leads add constraint ip_hr_leads_contacts_check
   check (jsonb_typeof(contacts) = 'array' and jsonb_array_length(contacts) <= 20);
+-- A lead can be for several colleges (campus stays the main one, which decides who edits)
+-- and has a work mode: onsite, hybrid or remote.
+alter table public.ip_hr_leads add column if not exists campuses text[] not null default '{}';
+-- Fill the list from the main college where it is empty, or where an older version of
+-- the site changed the main college without knowing about the list.
+update public.ip_hr_leads set campuses = array[campus] where campus is not null and not (campus = any(campuses));
+-- "Others": a college that is not in the portal, as typed. A lead for only such a
+-- college has no main college (campus is null), so only special admins see it.
+alter table public.ip_hr_leads add column if not exists other_college text not null default '';
+alter table public.ip_hr_leads alter column campus drop not null;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ip_hr_leads_college_check') then
+    alter table public.ip_hr_leads add constraint ip_hr_leads_college_check check (campus is not null or btrim(other_college) <> '');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'ip_hr_leads_campuses_check') then
+    alter table public.ip_hr_leads add constraint ip_hr_leads_campuses_check check (campuses <@ array['Hi-Tech','RGIB','JU']);
+  end if;
+end $$;
+-- The main college is always in the list, also when an older page saves only campus.
+create or replace function public.ip_hr_lead_colleges() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and new.campus is distinct from old.campus and new.campuses = old.campuses then
+    new.campuses := array_remove(new.campuses, old.campus);
+  end if;
+  if new.campus is not null and not (new.campus = any(new.campuses)) then
+    new.campuses := array_prepend(new.campus, new.campuses);
+  end if;
+  return new;
+end; $$;
+drop trigger if exists ip_hr_lead_colleges_trg on public.ip_hr_leads;
+create trigger ip_hr_lead_colleges_trg before insert or update on public.ip_hr_leads
+  for each row execute function public.ip_hr_lead_colleges();
+alter table public.ip_hr_leads add column if not exists work_mode text not null default '';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ip_hr_leads_work_mode_check') then
+    alter table public.ip_hr_leads add constraint ip_hr_leads_work_mode_check check (work_mode in ('','onsite','hybrid','remote'));
+  end if;
+end $$;
 alter table public.ip_hr_leads enable row level security;
 drop policy if exists ip_hr_leads_read on public.ip_hr_leads;
-create policy ip_hr_leads_read on public.ip_hr_leads for select using (public.ip_can_manage(campus));
+create policy ip_hr_leads_read on public.ip_hr_leads for select
+  using (public.ip_can_manage(campus) or campuses && public.ip_admin_campuses());
 drop policy if exists ip_hr_leads_edit on public.ip_hr_leads;
 create policy ip_hr_leads_edit on public.ip_hr_leads for all
   using (public.ip_can_edit_pipeline(campus)) with check (public.ip_can_edit_pipeline(campus));

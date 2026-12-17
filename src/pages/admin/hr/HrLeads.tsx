@@ -5,9 +5,10 @@ import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
 import { contactsSearchText, leadContacts } from '../../../lib/contacts'
+import { leadCollegeText, leadInView } from '../../../lib/leads'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
-import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
+import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, WORK_MODE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
 import { PageHeader, SchemaNotice, StatCard } from '../../../components/ui'
 
@@ -30,14 +31,14 @@ export default function HrLeads() {
   const today = todayIso()
   const canEdit = (l: HrLead) => canEditPipelineIn(staff, l.campus)
 
-  const leads = useMemo(() => (d?.leads ?? []).filter(l => inView(l.campus)), [d, inView])
+  const leads = useMemo(() => (d?.leads ?? []).filter(l => leadInView(l, inView)), [d, inView])
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return leads
       .filter(l => !stage || l.lead_stage === stage)
       .filter(l => !source || l.lead_source === source)
       .filter(l => !dueOnly || (OPEN(l) && !!l.next_follow_up && l.next_follow_up <= today))
-      .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator, l.address].some(v => v.toLowerCase().includes(needle)))
+      .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator, l.address, l.other_college ?? ''].some(v => v.toLowerCase().includes(needle)))
   }, [leads, q, stage, source, dueOnly, today])
   const drivesOf = (id: string) => (d?.positions ?? []).filter(p => p.hr_lead_id === id).length
 
@@ -91,7 +92,7 @@ export default function HrLeads() {
             <table className="table min-w-[1000px]">
               <thead><tr>
                 <th>Company</th><th>HR / contact</th><th>Source</th><th>Technology</th><th>Coordinator</th>
-                <th>Stage</th><th>Lead date</th><th>Next follow-up</th>{!campus && <th>College</th>}<th />
+                <th>Stage</th><th>Lead date</th><th>Next follow-up</th>{!campus && <th>College</th>}<th>Mode</th><th />
               </tr></thead>
               <tbody>{rows.map(l => {
                 const overdue = OPEN(l) && l.next_follow_up && l.next_follow_up < today
@@ -115,7 +116,8 @@ export default function HrLeads() {
                     <td className="whitespace-nowrap">{l.next_follow_up
                       ? <span className={overdue ? 'pill-bad' : dueToday ? 'pill-warn' : ''}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDate(l.next_follow_up)}</span>
                       : <span className="text-vs-mute">—</span>}</td>
-                    {!campus && <td className="whitespace-nowrap">{l.campus}</td>}
+                    {!campus && <td className="whitespace-nowrap">{leadCollegeText(l)}</td>}
+                    <td>{l.work_mode ? WORK_MODE_LABELS[l.work_mode] : <span className="text-vs-mute">—</span>}</td>
                     <td className="whitespace-nowrap text-right">
                       {n > 0 && <span className="text-xs text-vs-mute mr-2">{n} drive{n > 1 ? 's' : ''}</span>}
                       <Link to={`/admin/hr-leads/${l.id}`} className="btn-sm inline-flex items-center gap-1"><Icon name={canEdit(l) ? 'edit' : 'eye'} className="w-3.5 h-3.5" />{canEdit(l) ? 'Edit' : 'View'}</Link>

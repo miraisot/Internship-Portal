@@ -68,7 +68,10 @@ Both apps use **the same Supabase project**:
 - **Dashboard:** drives, candidates, selected (offer made), joined (offer accepted), rejected
   (rejected or out of a round), success rate, monthly candidates, follow-ups due, coming up.
 - **HR Call Details** (`ip_hr_leads`): companies the team is talking to, lead source / stage,
-  coordinator and next follow-up. Special and approved admins edit; college admins read.
+  coordinator, work mode (onsite / hybrid / remote) and next follow-up. A lead can be for several
+  colleges and / or one outside the portal ("Others", typed). Admins of every ticked college see
+  it; special admins and approved admins of its main college (the first one ticked) edit it. A
+  lead for only an outside college is visible to special admins only.
 - **Drive Details:** list, create / edit form and a page per drive (rounds, applicants, export).
   Feedback, note and company rating live in `ip_position_notes`, which students can't read.
 - **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,
