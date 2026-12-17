@@ -56,6 +56,7 @@ export default function HrLeads() {
   return (
     <div>
       <PageHeader title="HR Call Details" icon="phone" sub={`${campus || allLabel} · company leads and follow-ups`}>
+        {canEditPipeline && <Link to="/admin/hr-leads/import" className="btn-ghost inline-flex items-center gap-1.5"><Icon name="table" />Import CSV / Excel</Link>}
         {canEditPipeline && <Link to="/admin/hr-leads/new" className="btn inline-flex items-center gap-1.5"><Icon name="plus" />New HR lead</Link>}
       </PageHeader>
 

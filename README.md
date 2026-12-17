@@ -72,6 +72,8 @@ Both apps use **the same Supabase project**:
   colleges and / or one outside the portal ("Others", typed). Admins of every ticked college see
   it; special admins and approved admins of its main college (the first one ticked) edit it. A
   lead for only an outside college is visible to special admins only.
+  **Import CSV / Excel** adds up to 500 rows at once (template on the page): it previews every row,
+  skips contacts that are already there, and only inserts, so existing leads are never changed.
 - **Drive Details:** list, create / edit form and a page per drive (rounds, applicants, export).
   Feedback, note and company rating live in `ip_position_notes`, which students can't read.
 - **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,

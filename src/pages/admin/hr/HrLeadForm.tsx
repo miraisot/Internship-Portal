@@ -72,12 +72,14 @@ export default function HrLeadForm() {
     if (!staff.super && !cols.campus) return setErr('Tick at least one of your own colleges, so you can still open this lead.')
     const badMobile = f.contacts.find(c => c.mobile.trim() && !/^\+?[0-9][0-9\s-]{8,14}$/.test(c.mobile.trim()))
     if (badMobile) return setErr(`Mobile number of ${badMobile.name.trim() || 'a contact'} should be 10 digits (a +country code is fine).`)
+    const { hr_designation, ...contactCols } = contactsToColumns(f.contacts)
     setBusy(true)
     const row = {
       ...cols,
       // Only sent when used, so other leads still save if the database update is not in yet
       ...(other_college || lead?.other_college ? { other_college } : {}),
-      work_mode: f.work_mode, company: f.company.trim(), ...contactsToColumns(f.contacts),
+      ...(hr_designation || lead?.hr_designation ? { hr_designation } : {}),
+      work_mode: f.work_mode, company: f.company.trim(), ...contactCols,
       address: f.address.trim(), lead_source: f.lead_source, technology: f.technology, coordinator: f.coordinator.trim(), lead_stage: f.lead_stage,
       lead_date: f.lead_date, next_follow_up: f.next_follow_up || null, remark: f.remark, updated_at: new Date().toISOString(),
     }

@@ -108,8 +108,8 @@ const otherContacts = (l: HrLead) => (l.contacts ?? []).map(contactText).filter(
 
 export function leadsTable(leads: HrLead[], today: string): Table {
   return {
-    header: ['company', 'hr_name', 'hr_mobile', 'hr_email', 'other_contacts', 'address', 'college', 'mode', 'source', 'technology', 'coordinator', 'stage', 'lead_date', 'next_follow_up', 'follow_up', 'remark'],
-    rows: leads.map(l => [l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), l.address, leadCollegeText(l), l.work_mode ? WORK_MODE_LABELS[l.work_mode] : '', LEAD_SOURCE_LABELS[l.lead_source], l.technology, l.coordinator,
+    header: ['company', 'hr_name', 'hr_designation', 'hr_mobile', 'hr_email', 'other_contacts', 'address', 'college', 'mode', 'source', 'technology', 'coordinator', 'stage', 'lead_date', 'next_follow_up', 'follow_up', 'remark'],
+    rows: leads.map(l => [l.company, l.hr_name, l.hr_designation ?? '', l.hr_mobile, l.hr_email, otherContacts(l), l.address, leadCollegeText(l), l.work_mode ? WORK_MODE_LABELS[l.work_mode] : '', LEAD_SOURCE_LABELS[l.lead_source], l.technology, l.coordinator,
       LEAD_STAGE_LABELS[l.lead_stage], l.lead_date, l.next_follow_up ?? '', DUE_LABELS[dueOf(l, today)], l.remark]),
   }
 }
@@ -119,8 +119,8 @@ export function followUpsTable(leads: HrLead[], today: string): Table {
   const due = leads.filter(l => isOpenLead(l) && l.next_follow_up && l.next_follow_up <= today)
     .sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!))
   return {
-    header: ['next_follow_up', 'days_late', 'company', 'hr_name', 'hr_mobile', 'hr_email', 'other_contacts', 'college', 'coordinator', 'stage', 'remark'],
-    rows: due.map(l => [l.next_follow_up, daysLate(l.next_follow_up, today), l.company, l.hr_name, l.hr_mobile, l.hr_email, otherContacts(l), leadCollegeText(l), l.coordinator, LEAD_STAGE_LABELS[l.lead_stage], l.remark]),
+    header: ['next_follow_up', 'days_late', 'company', 'hr_name', 'hr_designation', 'hr_mobile', 'hr_email', 'other_contacts', 'college', 'coordinator', 'stage', 'remark'],
+    rows: due.map(l => [l.next_follow_up, daysLate(l.next_follow_up, today), l.company, l.hr_name, l.hr_designation ?? '', l.hr_mobile, l.hr_email, otherContacts(l), leadCollegeText(l), l.coordinator, LEAD_STAGE_LABELS[l.lead_stage], l.remark]),
   }
 }
 

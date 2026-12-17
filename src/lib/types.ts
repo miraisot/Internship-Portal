@@ -174,6 +174,8 @@ export interface HrLead {
   hr_name: string
   hr_mobile: string
   hr_email: string
+  /** Designation of the main contact; missing before the database update. */
+  hr_designation?: string
   /** Contacts after the main one (hr_name / hr_mobile / hr_email); missing before the database update. */
   contacts?: HrContact[]
   address: string

@@ -97,7 +97,7 @@ export function rowsToRecords(table: unknown[][]): ParseResult {
   return { rows: [...byEmail.values()], errors, unmatchedHeaders }
 }
 
-function parseCsv(text: string): string[][] {
+function parseCsv(text: string, keepBlankRows = false): string[][] {
   const out: string[][] = []
   let row: string[] = [], cell = '', q = false
   for (let i = 0; i < text.length; i++) {
@@ -114,11 +114,12 @@ function parseCsv(text: string): string[][] {
     } else cell += ch
   }
   if (cell || row.length) { row.push(cell); out.push(row) }
-  return out.filter(r => r.some(c => c.trim()))
+  return keepBlankRows ? out : out.filter(r => r.some(c => c.trim()))
 }
 
-async function readTable(file: File): Promise<unknown[][]> {
-  if (/\.csv$/i.test(file.name)) return parseCsv(await file.text())
+/** First sheet as rows of cells. keepBlankRows: row numbers then match the ones in the sheet. */
+export async function readTable(file: File, keepBlankRows = false): Promise<unknown[][]> {
+  if (/\.csv$/i.test(file.name)) return parseCsv(await file.text(), keepBlankRows)
   return (await readXlsxFile(file)) as unknown[][]
 }
 
