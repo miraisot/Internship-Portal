@@ -6,6 +6,7 @@ import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
 import { blankContact, contactsToColumns, leadContacts } from '../../../lib/contacts'
 import { collegesToColumns, leadColleges } from '../../../lib/leads'
+import { leadSaveError } from '../../../lib/leadOverview'
 import { localIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import {
@@ -87,7 +88,7 @@ export default function HrLeadForm() {
       ? await supabase.from('ip_hr_leads').update(row).eq('id', lead.id)
       : await supabase.from('ip_hr_leads').insert({ ...row, created_by: profile?.id ?? null })
     setBusy(false)
-    if (res.error) return setErr(res.error.message)
+    if (res.error) return setErr(leadSaveError(res.error.message))
     nav('/admin/hr-leads')
   }
 

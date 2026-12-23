@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll, openFile } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
+import { useUrlFilters } from '../../lib/useUrlFilters'
 import { useAdminCampus } from '../../lib/adminCampus'
 import { fmtDate } from '../../lib/useStudentData'
 import { StatusPill } from '../student/Profile'
@@ -15,7 +16,8 @@ type Who = Pick<StudentRecord, 'email' | 'name' | 'uid' | 'campus' | 'batch'>
 /** Resume, certificate, Class 10/12 marks and personal-info approvals. Every decision is audit-logged. */
 export default function Approvals() {
   const { profile } = useAuth()
-  const [tab, setTab] = useState<Tab>('documents')
+  const url = useUrlFilters()
+  const tab: Tab = url.pick('tab', { documents: 1, marks: 1, profiles: 1 }) || 'documents'
   const [onlyPending, setOnlyPending] = useState(true)
   const { campus, studentInView } = useAdminCampus()
   const [people, setPeople] = useState<Map<string, Who>>(new Map())
@@ -79,7 +81,7 @@ export default function Approvals() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold mr-2">Approvals</h1>
         {(['documents', 'marks', 'profiles'] as Tab[]).map(t => (
-          <button key={t} className={tab === t ? 'btn' : 'btn-ghost'} onClick={() => setTab(t)}>
+          <button key={t} className={tab === t ? 'btn' : 'btn-ghost'} onClick={() => url.set('tab', t)}>
             {t === 'documents' ? 'Resumes & certificates' : t === 'marks' ? 'Class 10/12 marks' : 'Personal info'} ({counts[t]})
           </button>
         ))}

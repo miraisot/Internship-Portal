@@ -65,8 +65,11 @@ Both apps use **the same Supabase project**:
 - **Layout:** left sidebar, and one **college filter** in the top bar that every admin page
   follows (remembered across pages). Special admins switch colleges; approved and college
   admins are fixed to their own.
-- **Dashboard:** drives, candidates, selected (offer made), joined (offer accepted), rejected
-  (rejected or out of a round), success rate, monthly candidates, follow-ups due, coming up.
+- **Dashboard:** HR lead progress (how many leads got to contacted, interested, JD received, profile screening,
+  drive), leads at each stage, drives by stage and mode, students and pending approvals, candidate outcomes,
+  coordinators, follow-ups due, coming up. Numbers open the matching filtered list. **Customise** shows, hides and
+  reorders sections, saved per admin in their browser. Rules are in `src/lib/leadOverview.ts`. The stages JD received,
+  profile screening, virtual drive and campus drive need `npm run db:apply` (or `scripts/hr-lead-stages.sql`) first.
 - **HR Call Details** (`ip_hr_leads`): companies the team is talking to, lead source / stage,
   coordinator, work mode (onsite / hybrid / remote) and next follow-up. A lead can be for several
   colleges and / or one outside the portal ("Others", typed). Admins of every ticked college see

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useUrlFilters } from '../../../lib/useUrlFilters'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
@@ -16,7 +17,8 @@ export default function Placed() {
   const { campus, allLabel } = scope
   const { d, error } = usePlacementData()
   const [q, setQ] = useState('')
-  const [show, setShow] = useState<Show>('')
+  const url = useUrlFilters()
+  const show: Show = url.pick('show', { joined: 1, selected: 1 })
   const [company, setCompany] = useState('')
   const [batch, setBatch] = useState('')
   const [err, setErr] = useState<string | null>(null)
@@ -68,7 +70,7 @@ export default function Placed() {
             <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-vs-mute" />
             <input className="input !pl-9" placeholder="Search name, email, UID, company…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <select className="input !w-auto" value={show} onChange={e => setShow(e.target.value as Show)} aria-label="Status">
+          <select className="input !w-auto" value={show} onChange={e => url.set('show', e.target.value)} aria-label="Status">
             <option value="">Joined and selected</option><option value="joined">Joined</option><option value="selected">Selected</option>
           </select>
           <select className="input !w-auto" value={company} onChange={e => setCompany(e.target.value)} aria-label="Company">

@@ -1,4 +1,5 @@
 import { MouseEvent, ReactNode, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 /**
  * Small HTML charts for the admin dashboard (no chart library).
@@ -33,14 +34,14 @@ export function useTooltip() {
   return { bind, node }
 }
 
-export function Legend({ split, keys }: { split?: Split; keys: SeriesKey[] }) {
+export function Legend({ split, keys, linkOf }: { split?: Split; keys: SeriesKey[]; linkOf?: (k: SeriesKey) => string | undefined }) {
   const t = split ? total(split) : 0
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[13px]">
       {SERIES.filter(s => keys.includes(s.key)).map(s => (
         <li key={s.key} className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-[3px]" style={{ background: s.color }} />
-          <span>{s.label}</span>
+          {linkOf?.(s.key) ? <Link to={linkOf(s.key)!} className="hover:text-vs-accent hover:underline">{s.label}</Link> : <span>{s.label}</span>}
           {split && <span className="text-vs-mute tabular-nums">{split[s.key]} · {pct(split[s.key], t)}%</span>}
         </li>
       ))}
@@ -102,8 +103,32 @@ export function ColumnChart({ data, label }: { data: Array<{ label: string; valu
   )
 }
 
+/** Horizontal bars on one shared scale (0 to `of`); each row opens the matching list. */
+export function BarLinks({ rows, of }: { rows: Array<{ id: string; label: string; value: number; to: string }>; of: number }) {
+  const { bind, node } = useTooltip()
+  return (
+    <div>
+    <ul className="-mx-2">
+      {rows.map(r => (
+        <li key={r.id}>
+          <Link to={r.to} className="grid grid-cols-[6.5rem_1fr_4.5rem] sm:grid-cols-[11rem_1fr_5.5rem] items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-vs-panel/60"
+            {...bind(<><b>{r.label}</b> · {r.value} of {of} ({pct(r.value, of)}%)</>)}>
+            <span className="text-[13px]">{r.label}</span>
+            <span className="h-4 bg-vs-panel rounded-r-[4px]" aria-hidden="true">
+              <span className="block h-full rounded-r-[4px]" style={{ width: `${of ? (r.value / of) * 100 : 0}%`, background: SERIES[0].color }} />
+            </span>
+            <span className="text-right text-[13px] tabular-nums"><b className="font-semibold">{r.value}</b> <span className="text-vs-mute text-xs">{Math.round(pct(r.value, of))}%</span></span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+    {node}
+    </div>
+  )
+}
+
 /** Horizontal stacked bars, one row per item, total at the bar end. */
-export function StackedRows({ rows }: { rows: Array<{ id: string; label: string; sub?: string; split: Split }> }) {
+export function StackedRows({ rows }: { rows: Array<{ id: string; label: string; sub?: string; split: Split; to?: string }> }) {
   const { bind, node } = useTooltip()
   const max = Math.max(1, ...rows.map(r => total(r.split)))
   return (
@@ -113,7 +138,7 @@ export function StackedRows({ rows }: { rows: Array<{ id: string; label: string;
         return (
           <div key={r.id} className="grid grid-cols-[minmax(7rem,14rem)_1fr] items-center gap-3">
             <div className="min-w-0">
-              <div className="text-[13px] font-medium truncate" title={r.label}>{r.label}</div>
+              <div className="text-[13px] font-medium truncate" title={r.label}>{r.to ? <Link to={r.to} className="hover:text-vs-accent hover:underline">{r.label}</Link> : r.label}</div>
               {r.sub && <div className="text-[11px] text-vs-mute truncate">{r.sub}</div>}
             </div>
             <div className="flex items-center gap-2 min-w-0">

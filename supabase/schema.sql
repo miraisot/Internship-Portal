@@ -856,6 +856,10 @@ create table if not exists public.ip_hr_leads (
   updated_at timestamptz not null default now()
 );
 create index if not exists ip_hr_leads_campus_idx on public.ip_hr_leads (campus, lead_date desc);
+-- Later stages: JD received, profile screening, virtual / campus drive (only widens the list)
+alter table public.ip_hr_leads drop constraint if exists ip_hr_leads_lead_stage_check;
+alter table public.ip_hr_leads add constraint ip_hr_leads_lead_stage_check check (lead_stage in
+  ('new','contacted','follow_up','interested','jd_received','profile_screening','virtual_drive','campus_drive','drive_scheduled','not_interested','closed'));
 -- Designation of the main contact
 alter table public.ip_hr_leads add column if not exists hr_designation text not null default '';
 -- More contact people at the same company, after the main one in hr_name / hr_mobile /

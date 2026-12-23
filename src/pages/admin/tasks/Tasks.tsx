@@ -6,6 +6,7 @@ import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
 import { contactsSearchText, contactText, leadContacts } from '../../../lib/contacts'
 import { leadCollegeText, leadInView } from '../../../lib/leads'
+import { leadSaveError } from '../../../lib/leadOverview'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
 import { addDays, appendRemark, daysLate, dueOf, DUE_LABELS, isOpenLead, type Due } from '../../../lib/tasks'
@@ -153,7 +154,7 @@ function LogCall({ lead, today, by, onClose, onDone }: { lead: HrLead; today: st
       remark, lead_stage: stage, next_follow_up: closing ? null : next || null, updated_at: new Date().toISOString(),
     }).eq('id', lead.id)
     setBusy(false)
-    if (error) setErr(error.message); else onDone()
+    if (error) setErr(leadSaveError(error.message)); else onDone()
   }
 
   useEffect(() => {

@@ -150,9 +150,12 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   linkedin: 'LinkedIn', referral: 'Referral', cold_call: 'Cold call', job_portal: 'Job portal', email: 'Email',
   website: 'Company website', alumni: 'Alumni', walk_in: 'Walk-in', other: 'Other',
 }
-export type LeadStage = 'new' | 'contacted' | 'follow_up' | 'interested' | 'drive_scheduled' | 'not_interested' | 'closed'
+/** In the order a lead normally moves. jd_received .. campus_drive need the latest database update. */
+export type LeadStage = 'new' | 'contacted' | 'follow_up' | 'interested' | 'jd_received' | 'profile_screening' | 'virtual_drive' | 'campus_drive'
+  | 'drive_scheduled' | 'not_interested' | 'closed'
 export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
   new: 'New', contacted: 'Contacted', follow_up: 'Follow-up', interested: 'Interested',
+  jd_received: 'JD received', profile_screening: 'Profile screening', virtual_drive: 'Virtual drive', campus_drive: 'Campus drive',
   drive_scheduled: 'Drive scheduled', not_interested: 'Not interested', closed: 'Closed',
 }
 

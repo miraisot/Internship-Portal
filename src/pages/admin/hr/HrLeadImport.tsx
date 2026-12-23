@@ -9,6 +9,7 @@ import { leadCollegeText } from '../../../lib/leads'
 import { LEAD_IMPORT_HEADER, MAX_IMPORT_ROWS, leadTemplateRow, notImportedRows, planLeads, type PlannedLead, type PlanStatus } from '../../../lib/leadImport'
 import { localIso } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
+import { leadSaveError } from '../../../lib/leadOverview'
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type Campus, type HrLead } from '../../../lib/types'
 import { PageHeader } from '../../../components/ui'
 
@@ -73,7 +74,7 @@ export default function HrLeadImport() {
         const stamp = new Date().toISOString()
         const { error } = await supabase.from('ip_hr_leads')
           .insert(add.map(l => ({ ...l.lead, id: ids.current.get(l.key), created_by: profile?.id ?? null, updated_at: stamp })))
-        if (error) throw new Error(error.message)
+        if (error) throw new Error(leadSaveError(error.message))
       }
       setDone({
         added: add.length + saved.size,

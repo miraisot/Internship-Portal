@@ -56,6 +56,9 @@ export function driveProgress(position: Position, application: PositionApplicati
   return { ...base, where: 'Applied', status: application.status === 'shortlisted' ? 'Shortlisted' : 'Rounds not announced yet', tone: 'info', active: true }
 }
 
+/** Company is hiring and the drive is not over. */
+export const isHiringNow = (p: Position) => p.hiring_status === 'active' && p.drive_stage !== 'cancelled' && p.drive_stage !== 'completed'
+
 /** Dashboard bucket for one applicant: offered = selected, accepted = joined, out of a round or rejected = rejected. */
 export type Outcome = 'selected' | 'rejected' | 'joined' | 'process' | 'other'
 export function outcomeOf(d: DriveProgress): Outcome {

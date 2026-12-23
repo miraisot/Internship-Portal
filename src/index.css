@@ -89,6 +89,8 @@ input, select, textarea, button { font-family: inherit; }
 .theme-light .pill-warn { @apply bg-amber-50 text-amber-800 ring-1 ring-amber-200; }
 .theme-light .pill-info { @apply bg-blue-50 text-blue-700 ring-1 ring-blue-200; }
 .theme-light .pill-mute { @apply bg-slate-100 text-slate-600 ring-1 ring-slate-200; }
+.card-link  { @apply hover:border-vs-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-vs-accent; }
+.tile-link  { @apply block rounded-xl border border-vs-border px-3 py-2 min-w-0 hover:border-vs-accent hover:bg-vs-panel/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-vs-accent; }
 .section-title { @apply flex items-center gap-2 text-[15px] font-semibold text-vs-accent; }
 .req::after { content: ' *'; @apply text-rose-500; }
 }

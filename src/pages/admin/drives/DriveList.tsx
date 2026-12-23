@@ -3,12 +3,16 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
 import { usePlacementData } from '../../../lib/placementData'
-import { driveProgress, outcomeOf } from '../../../lib/pipeline'
+import { driveProgress, isHiringNow, outcomeOf } from '../../../lib/pipeline'
+import { useUrlFilters } from '../../../lib/useUrlFilters'
 import { fmtDate } from '../../../lib/useStudentData'
-import { DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS, type DriveStage } from '../../../lib/types'
+import { DRIVE_MODE_LABELS, DRIVE_STAGE_LABELS } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
 import { PageHeader, SchemaNotice } from '../../../components/ui'
 import { StagePill, campusLabel, useCanEditDrive } from './shared'
+
+const HIRING = { now: 'Hiring now', active: 'Hiring not closed', closed: 'Hiring closed' }
+const HAS = { any: 'With candidates', process: 'With candidates in process', selected: 'With selected', joined: 'With joined', rejected: 'With rejected' }
 
 /** Company drives for the college picked in the top bar. */
 export default function DriveList() {
@@ -17,8 +21,11 @@ export default function DriveList() {
   const { d, error, newSchemaMissing, campusOf } = usePlacementData()
   const canEdit = useCanEditDrive()
   const [q, setQ] = useState('')
-  const [stage, setStage] = useState<DriveStage | ''>('')
-  const [hiring, setHiring] = useState<'' | 'active' | 'closed'>('')
+  const url = useUrlFilters()
+  const stage = url.pick('stage', DRIVE_STAGE_LABELS)
+  const mode = url.pick('mode', DRIVE_MODE_LABELS)
+  const hiring = url.pick('hiring', HIRING)
+  const has = url.pick('has', HAS)
 
   const rows = useMemo(() => {
     if (!d) return []
@@ -26,14 +33,16 @@ export default function DriveList() {
     return d.positions
       .filter(p => openTo(p.campuses))
       .filter(p => !stage || (p.drive_stage ?? 'planned') === stage)
-      .filter(p => !hiring || p.hiring_status === hiring)
+      .filter(p => !mode || p.mode === mode)
+      .filter(p => !hiring || (hiring === 'now' ? isHiringNow(p) : p.hiring_status === hiring))
       .filter(p => !needle || [p.company, p.role, p.technology, p.coordinator, p.location].some(v => (v ?? '').toLowerCase().includes(needle)))
       .map(p => {
         const apps = d.apps.filter(a => a.position_id === p.id && studentInView(campusOf.get(a.email.toLowerCase())))
         const out = apps.map(a => outcomeOf(driveProgress(p, a, d.rounds, d.results)))
-        return { p, n: apps.length, selected: out.filter(o => o === 'selected').length, joined: out.filter(o => o === 'joined').length }
+        return { p, out, n: apps.length, selected: out.filter(o => o === 'selected').length, joined: out.filter(o => o === 'joined').length }
       })
-  }, [d, q, stage, hiring, openTo, studentInView, campusOf])
+      .filter(r => !has || (has === 'any' ? r.n > 0 : r.out.includes(has)))
+  }, [d, q, stage, mode, hiring, has, openTo, studentInView, campusOf])
 
   if (error) return <p className="text-rose-300 text-sm">{error}</p>
   if (!d) return <p className="text-vs-mute">Loading…</p>
@@ -51,12 +60,21 @@ export default function DriveList() {
             <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-vs-mute" />
             <input className="input !pl-9" placeholder="Search company, profile, technology, coordinator…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <select className="input !w-auto" value={stage} onChange={e => setStage(e.target.value as DriveStage | '')} aria-label="Drive stage">
+          <select className="input !w-auto" value={stage} onChange={e => url.set('stage', e.target.value)} aria-label="Drive stage">
             <option value="">Every stage</option>
             {Object.entries(DRIVE_STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select className="input !w-auto" value={hiring} onChange={e => setHiring(e.target.value as '' | 'active' | 'closed')} aria-label="Hiring">
-            <option value="">Hiring or closed</option><option value="active">Hiring</option><option value="closed">Hiring closed</option>
+          <select className="input !w-auto" value={hiring} onChange={e => url.set('hiring', e.target.value)} aria-label="Hiring">
+            <option value="">Hiring or closed</option>
+            {Object.entries(HIRING).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select className="input !w-auto" value={mode} onChange={e => url.set('mode', e.target.value)} aria-label="Mode">
+            <option value="">Every mode</option>
+            {Object.entries(DRIVE_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select className="input !w-auto" value={has} onChange={e => url.set('has', e.target.value)} aria-label="Candidates">
+            <option value="">With or without candidates</option>
+            {Object.entries(HAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
 

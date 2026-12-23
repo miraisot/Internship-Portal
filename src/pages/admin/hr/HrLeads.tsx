@@ -6,14 +6,17 @@ import { useAdminCampus } from '../../../lib/adminCampus'
 import { canEditPipelineIn } from '../../../lib/access'
 import { contactsSearchText, leadContacts } from '../../../lib/contacts'
 import { leadCollegeText, leadInView } from '../../../lib/leads'
+import { hasReached, leadSaveError, leadsWithDrive, MILESTONE_LABELS, NO_COORDINATOR } from '../../../lib/leadOverview'
+import { useUrlFilters } from '../../../lib/useUrlFilters'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
-import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, WORK_MODE_LABELS, type HrLead, type LeadSource, type LeadStage } from '../../../lib/types'
+import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, WORK_MODE_LABELS, type HrLead, type LeadStage } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
 import { PageHeader, SchemaNotice, StatCard } from '../../../components/ui'
 
 const STAGE_PILL: Record<LeadStage, string> = {
   new: 'pill-info', contacted: 'pill-mute', follow_up: 'pill-warn', interested: 'pill-ok',
+  jd_received: 'pill-info', profile_screening: 'pill-warn', virtual_drive: 'pill-ok', campus_drive: 'pill-ok',
   drive_scheduled: 'pill-ok', not_interested: 'pill-bad', closed: 'pill-mute',
 }
 const OPEN = (l: HrLead) => l.lead_stage !== 'closed' && l.lead_stage !== 'not_interested'
@@ -24,27 +27,34 @@ export default function HrLeads() {
   const { campus, inView, allLabel } = useAdminCampus()
   const { d, error, newSchemaMissing, reload } = usePlacementData()
   const [q, setQ] = useState('')
-  const [stage, setStage] = useState<LeadStage | ''>('')
-  const [source, setSource] = useState<LeadSource | ''>('')
-  const [dueOnly, setDueOnly] = useState(false)
+  const url = useUrlFilters()
+  const stage = url.pick('stage', LEAD_STAGE_LABELS)
+  const reached = url.pick('reached', MILESTONE_LABELS)
+  const source = url.pick('source', LEAD_SOURCE_LABELS)
+  const coordinator = url.text('coordinator')
+  const dueOnly = url.text('due') === '1'
   const [err, setErr] = useState<string | null>(null)
   const today = todayIso()
   const canEdit = (l: HrLead) => canEditPipelineIn(staff, l.campus)
 
   const leads = useMemo(() => (d?.leads ?? []).filter(l => leadInView(l, inView)), [d, inView])
+  const withDrive = useMemo(() => leadsWithDrive(d?.positions ?? []), [d])
+  const coordinators = useMemo(() => [...new Set(leads.map(l => l.coordinator.trim()).filter(Boolean))].sort(), [leads])
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return leads
       .filter(l => !stage || l.lead_stage === stage)
+      .filter(l => !reached || hasReached(l, reached, withDrive))
+      .filter(l => !coordinator || l.coordinator.trim() === (coordinator === NO_COORDINATOR ? '' : coordinator))
       .filter(l => !source || l.lead_source === source)
       .filter(l => !dueOnly || (OPEN(l) && !!l.next_follow_up && l.next_follow_up <= today))
       .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator, l.address, l.other_college ?? ''].some(v => v.toLowerCase().includes(needle)))
-  }, [leads, q, stage, source, dueOnly, today])
+  }, [leads, q, stage, reached, coordinator, withDrive, source, dueOnly, today])
   const drivesOf = (id: string) => (d?.positions ?? []).filter(p => p.hr_lead_id === id).length
 
   async function setLeadStage(l: HrLead, s: LeadStage) {
     const { error } = await supabase.from('ip_hr_leads').update({ lead_stage: s, updated_at: new Date().toISOString() }).eq('id', l.id)
-    if (error) setErr(error.message); else { setErr(null); reload() }
+    if (error) setErr(leadSaveError(error.message)); else { setErr(null); reload() }
   }
 
   if (error) return <p className="text-rose-300 text-sm">{error}</p>
@@ -61,10 +71,10 @@ export default function HrLeads() {
       </PageHeader>
 
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
-        <StatCard icon="phone" label="HR leads" value={leads.length} sub={`${leads.filter(l => l.lead_date.startsWith(month)).length} added this month`} />
-        <StatCard icon="check" tone="ok" label="Interested" value={leads.filter(l => l.lead_stage === 'interested').length} />
-        <StatCard icon="briefcase" label="Drive scheduled" value={leads.filter(l => l.lead_stage === 'drive_scheduled').length} />
-        <StatCard icon="alert" tone={due.length ? 'bad' : 'ok'} label="Follow-ups due" value={due.length}
+        <StatCard to="/admin/hr-leads" icon="phone" label="HR leads" value={leads.length} sub={`${leads.filter(l => l.lead_date.startsWith(month)).length} added this month`} />
+        <StatCard to="/admin/hr-leads?reached=jd" icon="file" label="JD received or further" value={leads.filter(l => hasReached(l, 'jd', withDrive)).length} />
+        <StatCard to="/admin/hr-leads?reached=drive" icon="briefcase" tone="ok" label="Reached a drive" value={leads.filter(l => hasReached(l, 'drive', withDrive)).length} />
+        <StatCard to="/admin/hr-leads?due=1" icon="alert" tone={due.length ? 'bad' : 'ok'} label="Follow-ups due" value={due.length}
           sub={`${due.filter(l => l.next_follow_up! < today).length} overdue`} />
       </div>
 
@@ -74,15 +84,24 @@ export default function HrLeads() {
             <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-vs-mute" />
             <input className="input !pl-9" placeholder="Search company, HR, mobile, technology…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <select className="input !w-auto" value={stage} onChange={e => setStage(e.target.value as LeadStage | '')} aria-label="Lead stage">
+          <select className="input !w-auto" value={stage} onChange={e => url.set('stage', e.target.value)} aria-label="Lead stage">
             <option value="">Every stage</option>
             {Object.entries(LEAD_STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select className="input !w-auto" value={source} onChange={e => setSource(e.target.value as LeadSource | '')} aria-label="Lead source">
+          <select className="input !w-auto" value={reached} onChange={e => url.set('reached', e.target.value)} aria-label="Progress">
+            <option value="">Any progress</option>
+            {Object.entries(MILESTONE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}{k === 'drive' ? '' : ' or further'}</option>)}
+          </select>
+          <select className="input !w-auto" value={coordinator} onChange={e => url.set('coordinator', e.target.value)} aria-label="Coordinator">
+            <option value="">Every coordinator</option>
+            {[...new Set([...coordinators, ...(coordinator && coordinator !== NO_COORDINATOR ? [coordinator] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
+            <option value={NO_COORDINATOR}>Not assigned</option>
+          </select>
+          <select className="input !w-auto" value={source} onChange={e => url.set('source', e.target.value)} aria-label="Lead source">
             <option value="">Every source</option>
             {Object.entries(LEAD_SOURCE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dueOnly} onChange={e => setDueOnly(e.target.checked)} />Follow-ups due</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dueOnly} onChange={e => url.set('due', e.target.checked ? '1' : '')} />Follow-ups due</label>
         </div>
         {err && <p className="text-sm text-rose-300 mb-3">{err}</p>}
 
