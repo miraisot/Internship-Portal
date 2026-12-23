@@ -34,14 +34,17 @@ function CompanyPicker({ value, leads, onPick }: { value: string; leads: HrLead[
     return () => document.removeEventListener('mousedown', close)
   }, [])
   const needle = value.trim().toLowerCase()
-  const matches = leads.filter(l => !needle || l.company.toLowerCase().includes(needle)).slice(0, 8)
+  const matches = leads.filter(l => !needle || l.company.toLowerCase().includes(needle))
+    .sort((a, b) => a.company.trim().localeCompare(b.company.trim()))
   return (
     <div className="relative" ref={box}>
       <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-vs-mute" />
       <input className="input !pl-9" placeholder="Search company" value={value} required autoComplete="off"
         onFocus={() => setOpen(true)} onChange={e => { onPick(e.target.value, null); setOpen(true) }} />
       {open && matches.length > 0 && (
-        <ul className="absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded-lg border border-vs-border bg-vs-card shadow-lg py-1">
+        <ul className="absolute z-20 mt-1 w-full max-h-80 overflow-auto rounded-lg border border-vs-border bg-vs-card shadow-lg pb-1">
+          <li className="sticky top-0 bg-vs-card border-b border-vs-border px-3 py-1.5 text-xs text-vs-mute">
+            {matches.length} HR lead{matches.length === 1 ? '' : 's'}{needle ? ' found' : ' · scroll, or type to search'}</li>
           {matches.map(l => (
             <li key={l.id}>
               <button type="button" className="w-full text-left px-3 py-2 hover:bg-vs-panel" onClick={() => { onPick(l.company, l); setOpen(false) }}>
