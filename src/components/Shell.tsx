@@ -55,6 +55,7 @@ const NAV: NavGroup[] = [
   { title: 'Placement', items: [
     { to: '/admin/hr-leads', label: 'HR Call Details', icon: 'phone' },
     { to: '/admin/drives', label: 'Drive Details', icon: 'briefcase' },
+    { to: '/admin/applicants', label: 'Applicants', icon: 'users' },
     { to: '/admin/placed', label: 'Placed candidates', icon: 'award' },
     { to: '/admin/analytics', label: 'Analytics', icon: 'chart' },
     { to: '/admin/reports', label: 'Reports', icon: 'file' },

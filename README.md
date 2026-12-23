@@ -87,6 +87,8 @@ Both apps use **the same Supabase project**:
 - **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,
   today, next 7 days, later, no date); the sidebar shows the overdue count. **Log call** adds a
   dated line to the lead's remark (earlier remarks are kept) and sets the stage and next follow-up.
+- **Applicants:** every student in every drive, with a count for each step (waiting for round 1, 2…,
+  awaiting offer, selected, joined, rejected), drive / batch / status filters and CSV export.
 - **Placed candidates:** students marked offered (Selected) or accepted (Joined), with CSV export.
 - **Reports:** CSV downloads (placed candidates, drive summary, candidate pipeline, company-wise,
   college summary, HR leads, follow-ups due) for the college in the top bar. Every download is

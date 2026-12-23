@@ -98,7 +98,7 @@ export default function DriveList() {
                   <td className="text-right tabular-nums">{p.openings ?? '—'}</td>
                   <td>{p.mode ? DRIVE_MODE_LABELS[p.mode] : '—'}<div className="text-xs text-vs-mute">{p.location || '—'}</div></td>
                   <td>{p.coordinator || <span className="text-vs-mute">—</span>}</td>
-                  <td className="text-right tabular-nums">{n}<div className="text-xs text-vs-mute">{selected} sel · {joined} joined</div></td>
+                  <td className="text-right tabular-nums">{n ? <Link to={`/admin/applicants?drive=${p.id}`} className="text-vs-accent hover:underline" aria-label={`${n} applicants of ${p.company}`}>{n}</Link> : n}<div className="text-xs text-vs-mute">{selected} sel · {joined} joined</div></td>
                   <td className="space-y-1">
                     <StagePill stage={p.drive_stage} />
                     {p.hiring_status === 'closed' && <div><span className="pill-bad">Hiring closed</span></div>}

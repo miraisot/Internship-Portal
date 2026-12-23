@@ -18,6 +18,7 @@ import Dashboard from './pages/admin/Dashboard'
 import DriveList from './pages/admin/drives/DriveList'
 import DriveForm from './pages/admin/drives/DriveForm'
 import DriveView from './pages/admin/drives/DriveView'
+import Applicants from './pages/admin/drives/Applicants'
 import HrLeads from './pages/admin/hr/HrLeads'
 import HrLeadForm from './pages/admin/hr/HrLeadForm'
 import HrLeadImport from './pages/admin/hr/HrLeadImport'
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="hr-leads/import" element={<HrLeadImport />} />
           <Route path="hr-leads/:id" element={<HrLeadForm />} />
           <Route path="tasks" element={<Tasks />} />
+          <Route path="applicants" element={<Applicants />} />
           <Route path="placed" element={<Placed />} />
           <Route path="reports" element={<Reports />} />
           <Route path="overview" element={<Overview />} />

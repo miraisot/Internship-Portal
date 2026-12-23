@@ -26,7 +26,7 @@ const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[
 /** Where each outcome opens */
 const OUTCOME_LINK: Partial<Record<SeriesKey, string>> = {
   selected: '/admin/placed?show=selected', joined: '/admin/placed?show=joined',
-  rejected: '/admin/drives?has=rejected', process: '/admin/drives?has=process',
+  rejected: '/admin/applicants?status=rejected', process: '/admin/applicants?status=process', other: '/admin/applicants?status=other',
 }
 /** These take the full width; the others sit two in a row on large screens. */
 const WIDE: SectionId[] = ['headline', 'cards', 'colleges']
@@ -164,7 +164,7 @@ export default function Dashboard() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
             {([
-              ['Drives', drives.length, '/admin/drives'], ['Candidates', candidates, '/admin/drives?has=any'], ['Selected', s.selected, OUTCOME_LINK.selected],
+              ['Drives', drives.length, '/admin/drives'], ['Candidates', candidates, '/admin/applicants'], ['Selected', s.selected, OUTCOME_LINK.selected],
               ['Joined', s.joined, OUTCOME_LINK.joined], ['Rejected', s.rejected, OUTCOME_LINK.rejected], ['In process', s.process, OUTCOME_LINK.process],
             ] as [string, number, string][]).map(([k, v, to]) => (
               <Link key={k} to={to} className="min-w-[7rem] rounded-lg px-3 py-1.5 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
@@ -239,7 +239,7 @@ export default function Dashboard() {
     ),
 
     candidates: (
-      <Card title="Drive candidates" sub="Current month" link={['/admin/drives?has=any', 'Drives with candidates']}>
+      <Card title="Drive candidates" sub="Current month" link={['/admin/applicants', 'All applicants']}>
         <div className="flex items-end gap-6 mb-5">
           <div>
             <div className="text-4xl font-semibold leading-none">{m.monthApps.length}</div>

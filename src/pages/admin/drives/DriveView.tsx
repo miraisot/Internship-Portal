@@ -202,6 +202,7 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
       <section className="card space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-semibold">Applicants ({list.length})</h2>
+          {list.length > 0 && <Link to={`/admin/applicants?drive=${p.id}`} className="text-sm text-vs-accent hover:underline">Status counts and filters →</Link>}
           <label className="flex items-center gap-1.5 text-sm ml-auto"><input type="checkbox" checked={withPersonal} onChange={e => setWithPersonal(e.target.checked)} />Include personal info</label>
           <button className="btn-ghost" disabled={!list.length} onClick={exportCsv}>Export CSV</button>
         </div>
