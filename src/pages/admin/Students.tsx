@@ -9,6 +9,7 @@ import type { Application, ExceptionClaim, StudentRecord } from '../../lib/types
 import MarksImport from '../../components/MarksImport'
 import StudentUidUpdate from '../../components/StudentUidUpdate'
 import { fetchAll } from '../../lib/supabase'
+import { groupStudents } from '../../lib/studentGroups'
 
 export default function Students() {
   const { profile, staff } = useAuth()
@@ -21,6 +22,7 @@ export default function Students() {
   const [msg, setMsg] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [only, setOnly] = useState<'all' | 'eligible' | 'not'>('all')
+  const [who, setWho] = useState<'current' | 'others' | 'all'>('current')
 
   async function load() {
     try {
@@ -85,14 +87,18 @@ export default function Students() {
     a.download = 'student-records-template.csv'; a.click()
   }
 
-  const rows = useMemo(() => records.map(r => {
-    const email = r.email.toLowerCase()
-    const res = checkEligibility(r, { applications: apps.filter(a => a.email.toLowerCase() === email), exceptions: excs.filter(x => x.email.toLowerCase() === email) })
-    return { r, res }
-  }).filter(({ r, res }) =>
-    studentInView(r.campus) &&
-    (!q || `${r.email} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
-    (only === 'all' || (only === 'eligible') === res.eligible)), [records, apps, excs, q, only, campus])
+  // One row per student (Student ID + college), with every email they have a record under
+  const groups = useMemo(() => groupStudents(records).filter(g => studentInView(g.merged.campus)), [records, campus])
+  const rows = useMemo(() => groups.map(g => {
+    const emails = new Set(g.records.map(r => r.email.toLowerCase()))
+    const res = checkEligibility(g.merged, { applications: apps.filter(a => emails.has(a.email.toLowerCase())), exceptions: excs.filter(x => emails.has(x.email.toLowerCase())) })
+    return { g, r: g.merged, res }
+  }).filter(({ g, r, res }) =>
+    (who === 'all' || (who === 'current') === g.current) &&
+    (!q || `${g.records.map(x => x.email).join(' ')} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
+    (only === 'all' || (only === 'eligible') === res.eligible))
+    .sort((a, b) => (a.r.name ?? a.r.email).localeCompare(b.r.name ?? b.r.email)), [groups, apps, excs, q, only, who])
+  const currentCount = groups.filter(g => g.current).length
 
   const eligibleCount = rows.filter(x => x.res.eligible).length
 
@@ -123,9 +129,14 @@ export default function Students() {
 
       <section className="card space-y-3">
         <div className="flex flex-wrap gap-2 items-center">
-          <h2 className="font-semibold mr-2">Students ({records.length})</h2>
+          <h2 className="font-semibold mr-2">Students ({rows.length})</h2>
           <span className="pill-ok">{eligibleCount} eligible in view</span>
           <input className="input max-w-xs ml-auto" placeholder="Search email, name, UID" value={q} onChange={e => setQ(e.target.value)} />
+          <select className="input max-w-[14rem]" value={who} onChange={e => setWho(e.target.value as typeof who)} aria-label="Which students">
+            <option value="current">Current students ({currentCount})</option>
+            <option value="others">Others: not on attendance ({groups.length - currentCount})</option>
+            <option value="all">All ({groups.length})</option>
+          </select>
           <select className="input max-w-[10rem]" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
             <option value="all">All</option><option value="eligible">Eligible</option><option value="not">Not eligible</option>
           </select>
@@ -133,9 +144,11 @@ export default function Students() {
         <div className="overflow-auto">
           <table className="table min-w-[800px]">
             <thead><tr><th>Student</th><th>College</th><th>Batch</th><th>Year</th><th>Attend.</th><th>CGPA / SGPA</th><th>Backlogs</th><th>Eligible</th><th>Why not</th></tr></thead>
-            <tbody>{rows.map(({ r, res }) => (
-              <tr key={r.email}>
-                <td>{r.name ?? '—'}<div className="text-xs text-vs-mute">{r.email}{r.uid ? ` · ${r.uid}` : ''}</div></td>
+            <tbody>{rows.map(({ g, r, res }) => (
+              <tr key={g.key}>
+                <td>{r.name ?? '—'}<div className="text-xs text-vs-mute">{r.uid ? `Student ID ${r.uid}` : <span className="text-amber-600">No Student ID</span>}</div>
+                  {g.records.map(x => <div key={x.email} className="text-xs text-vs-mute">{x.email}</div>)}
+                  {g.records.length > 1 && <div className="text-[11px] text-amber-600">{g.records.length} logins (emails) for this student</div>}</td>
                 <td>{r.campus ?? <span className="text-vs-mute text-xs">from profile</span>}</td>
                 <td>{r.batch ?? '—'}</td><td>{r.year ?? '—'}</td><td>{r.attendance_pct ?? '—'}%</td><td>{r.cgpa ?? '—'} / {r.last_sem_sgpa ?? '—'}</td><td>{r.backlogs}</td>
                 <td>{res.eligible ? <span className="pill-ok">Yes{res.viaException ? ' (exception)' : ''}</span> : <span className="pill-bad">No</span>}</td>
