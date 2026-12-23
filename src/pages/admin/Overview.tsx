@@ -65,7 +65,8 @@ export default function Overview() {
   const batches = useMemo(() => {
     if (!d) return []
     const groups = new Map<string, StudentRecord[]>()
-    for (const r of d.records) { const b = r.batch || '(no batch)'; groups.set(b, [...(groups.get(b) ?? []), r]) }
+    // Records without a batch are left out here; they stay on the Records page
+    for (const r of d.records) { const b = r.batch?.trim(); if (b) groups.set(b, [...(groups.get(b) ?? []), r]) }
     return [...groups.entries()].sort(([p], [q]) => p.localeCompare(q)).map(([b, rs]) => {
       const s = rs.map(r => snaps.get(r.email.toLowerCase())!)
       return {
@@ -78,7 +79,7 @@ export default function Overview() {
     })
   }, [d, snaps])
 
-  const students = d && batch ? d.records.filter(r => (r.batch || '(no batch)') === batch)
+  const students = d && batch ? d.records.filter(r => r.batch?.trim() === batch)
     .filter(r => !q || `${r.name} ${r.email} ${r.uid}`.toLowerCase().includes(q.toLowerCase())) : []
   const personalOf = (e: string) => d?.personal.find(p => p.email.toLowerCase() === e)
 
@@ -98,7 +99,7 @@ export default function Overview() {
       {d && !loading && (
         <section className="card overflow-auto">
           <h2 className="font-semibold mb-3">{campus}: batch-wise overview</h2>
-          {batches.length === 0 ? <p className="text-sm text-vs-mute">No student records for this campus.</p> : (
+          {batches.length === 0 ? <p className="text-sm text-vs-mute">No students with a batch in this college.</p> : (
             <table className="table min-w-[760px]">
               <thead><tr><th>Batch</th><th>Students</th><th>Avg attendance</th><th>Below {POLICY.minAttendancePct}%</th><th>Avg CGPA</th><th>Eligible</th><th>In a drive</th><th>Placed</th></tr></thead>
               <tbody>{batches.map(b => (

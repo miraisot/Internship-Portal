@@ -23,6 +23,7 @@ export default function Students() {
   const [q, setQ] = useState('')
   const [only, setOnly] = useState<'all' | 'eligible' | 'not'>('all')
   const [who, setWho] = useState<'current' | 'others' | 'all'>('current')
+  const [pickedBatch, setPickedBatch] = useState('')
 
   async function load() {
     try {
@@ -89,15 +90,25 @@ export default function Students() {
 
   // One row per student (Student ID + college), with every email they have a record under
   const groups = useMemo(() => groupStudents(records).filter(g => studentInView(g.merged.campus)), [records, campus])
+  const inWho = (g: { current: boolean }) => who === 'all' || (who === 'current') === g.current
+  // Batches of the students in view, with how many are in each
+  const batches = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const g of groups) { const b = g.merged.batch?.trim(); if (b && inWho(g)) n.set(b, (n.get(b) ?? 0) + 1) }
+    return [...n].sort(([a], [b]) => a.localeCompare(b))
+  }, [groups, who]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A batch that isn't in the college now in view shows every batch, not an empty list
+  const batch = batches.some(([b]) => b === pickedBatch) ? pickedBatch : ''
   const rows = useMemo(() => groups.map(g => {
     const emails = new Set(g.records.map(r => r.email.toLowerCase()))
     const res = checkEligibility(g.merged, { applications: apps.filter(a => emails.has(a.email.toLowerCase())), exceptions: excs.filter(x => emails.has(x.email.toLowerCase())) })
     return { g, r: g.merged, res }
   }).filter(({ g, r, res }) =>
-    (who === 'all' || (who === 'current') === g.current) &&
+    inWho(g) &&
+    (!batch || r.batch?.trim() === batch) &&
     (!q || `${g.records.map(x => x.email).join(' ')} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
     (only === 'all' || (only === 'eligible') === res.eligible))
-    .sort((a, b) => (a.r.name ?? a.r.email).localeCompare(b.r.name ?? b.r.email)), [groups, apps, excs, q, only, who])
+    .sort((a, b) => (a.r.name ?? a.r.email).localeCompare(b.r.name ?? b.r.email)), [groups, apps, excs, q, only, who, batch]) // eslint-disable-line react-hooks/exhaustive-deps
   const currentCount = groups.filter(g => g.current).length
 
   const eligibleCount = rows.filter(x => x.res.eligible).length
@@ -137,7 +148,11 @@ export default function Students() {
             <option value="others">Others: not on attendance ({groups.length - currentCount})</option>
             <option value="all">All ({groups.length})</option>
           </select>
-          <select className="input max-w-[10rem]" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
+          <select className="input max-w-[12rem]" value={batch} onChange={e => setPickedBatch(e.target.value)} aria-label="Batch">
+            <option value="">All batches</option>
+            {batches.map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}
+          </select>
+          <select className="input max-w-[10rem]" aria-label="Eligibility" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
             <option value="all">All</option><option value="eligible">Eligible</option><option value="not">Not eligible</option>
           </select>
         </div>
