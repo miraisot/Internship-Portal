@@ -39,7 +39,7 @@ function usePending() {
     let live = true
     const emails = (rows: { email: string }[]) => rows.map(r => r.email.toLowerCase())
     Promise.all([
-      fetchAll<{ email: string }>((a, b) => supabase.from('ip_documents').select('email').eq('status', 'pending').neq('kind', 'resume').order('id').range(a, b)),
+      fetchAll<{ email: string }>((a, b) => supabase.from('ip_documents').select('email').eq('status', 'pending').order('id').range(a, b)),
       fetchAll<{ email: string }>((a, b) => supabase.from('ip_marks').select('email').eq('status', 'pending').in('term', ['class10', 'class12']).order('email').order('term').range(a, b)),
       fetchAll<{ email: string }>((a, b) => supabase.from('ip_exceptions').select('email').eq('status', 'pending').order('id').range(a, b)),
     ]).then(([d, m, e]) => { if (live) setP({ documents: emails(d), marks: emails(m), exceptions: emails(e) }) }, () => {})
@@ -121,9 +121,11 @@ export default function Dashboard() {
     const withDrive = leadsWithDrive(d.positions)
     const mine = (email: string) => studentInView(campusOf.get(email.toLowerCase()))
     const cycle = d.cycleApps.filter(a => mine(a.email))
-    const current = groupStudents(d.records).filter(g => g.current && studentInView(g.merged.campus))
+    const onRecord = groupStudents(d.records).filter(g => studentInView(g.merged.campus))
+    const current = onRecord.filter(g => g.current)
     const students = {
       current: current.length,
+      others: onRecord.length - current.length,
       eligible: current.filter(g => canApplyToDrives(g.merged)).length,
       selecting: cycle.filter(a => ['applied', 'test', 'interview'].includes(a.stage)).length,
       pool: cycle.filter(a => a.stage === 'pool' && (a.pool_until ?? '') >= today).length,
@@ -193,7 +195,7 @@ export default function Dashboard() {
     ),
 
     funnel: (
-      <Card title="HR lead progress" sub={`How many of the ${m.leads.length} leads got at least this far`} link={['/admin/hr-leads', 'All HR leads']}>
+      <Card title="HR lead progress" sub={`${where} · How many of the ${m.leads.length} leads got at least this far`} link={['/admin/hr-leads', 'All HR leads']}>
         <BarLinks of={m.leads.length} rows={[
           { id: 'all', label: 'All leads', value: m.leads.length, to: '/admin/hr-leads' },
           ...m.milestones.map(x => ({ id: x.milestone, label: MILESTONE_LABELS[x.milestone], value: x.count, to: `/admin/hr-leads?reached=${x.milestone}` })),
@@ -203,7 +205,7 @@ export default function Dashboard() {
     ),
 
     stages: (
-      <Card title="Lead stage status" sub="Where each lead is right now" link={['/admin/hr-leads', 'All HR leads']}>
+      <Card title="Lead stage status" sub={`${where} · Where each lead is right now`} link={['/admin/hr-leads', 'All HR leads']}>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {keysOf(LEAD_STAGE_LABELS).map(k => (
             <CountTile key={k} label={LEAD_STAGE_LABELS[k]} value={leadsAt(k)} sub={share(leadsAt(k), m.leads.length)} to={`/admin/hr-leads?stage=${k}`} />
@@ -213,7 +215,7 @@ export default function Dashboard() {
     ),
 
     drives: (
-      <Card title="Drive overview" sub={`${drives.length} drives · ${openings} openings in drives hiring now`} link={['/admin/drives', 'All drives']}>
+      <Card title="Drive overview" sub={`${where} · ${drives.length} drives · ${openings} openings in drives hiring now`} link={['/admin/drives', 'All drives']}>
         <h3 className="text-[13px] font-medium mb-2">By stage</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {keysOf(DRIVE_STAGE_LABELS).map(k => <CountTile key={k} label={DRIVE_STAGE_LABELS[k]} value={drivesAt(k)} to={`/admin/drives?stage=${k}`} />)}
@@ -227,16 +229,17 @@ export default function Dashboard() {
     ),
 
     students: (
-      <Card title="Students and approvals" sub="Students on record, selection, and what is waiting for you">
+      <Card title="Students and approvals" sub={`${where} · Students, selection, and what is waiting for you`}>
         <h3 className="text-[13px] font-medium mb-2">Students</h3>
         <div className="grid grid-cols-3 gap-2">
           <CountTile label="Current students" value={m.students.current} to="/admin/students" />
           <CountTile label="In selection" value={m.students.selecting} to="/admin/cycles" />
           <CountTile label="Talent pool" value={m.students.pool} to="/admin/cycles" />
         </div>
+        <p className="text-xs text-vs-mute mt-2">Current students = attendance is on record. {m.students.others > 0 && <>{m.students.others} more students have no attendance yet.</>}</p>
         <h3 className="text-[13px] font-medium mt-4 mb-2">Waiting for approval</h3>
         <div className="grid grid-cols-3 gap-2">
-          <CountTile label="Certificates" value={waiting(pending?.documents)} to="/admin/approvals?tab=documents" />
+          <CountTile label="Resumes and certificates" value={waiting(pending?.documents)} to="/admin/approvals?tab=documents" />
           <CountTile label="Class 10/12 marks" value={waiting(pending?.marks)} to="/admin/approvals?tab=marks" />
           <CountTile label="Exception claims" value={waiting(pending?.exceptions)} to="/admin/exceptions" />
         </div>
@@ -244,7 +247,7 @@ export default function Dashboard() {
     ),
 
     candidates: (
-      <Card title="Drive candidates" sub="Current month" link={['/admin/applicants', 'All applicants']}>
+      <Card title="Drive candidates" sub={`${where} · Current month`} link={['/admin/applicants', 'All applicants']}>
         <div className="flex items-end gap-6 mb-5">
           <div>
             <div className="text-4xl font-semibold leading-none">{m.monthApps.length}</div>
@@ -261,7 +264,7 @@ export default function Dashboard() {
     ),
 
     outcomes: (
-      <Card title="Outcome of all candidates" sub="Selected = offer made · Joined = offer accepted · Rejected = rejected or out of a round">
+      <Card title="Outcome of all candidates" sub={`${where} · Selected = offer made · Joined = offer accepted · Rejected = rejected or out of a round`}>
         <div className="space-y-4">
           <SegmentedBar split={s} name="Outcome of all candidates" />
           <Legend split={s} keys={['selected', 'rejected', 'joined', 'process', ...(s.other ? ['other' as const] : [])]} linkOf={k => OUTCOME_LINK[k]} />
@@ -297,7 +300,7 @@ export default function Dashboard() {
     ),
 
     coordinators: (
-      <Card title="Leads by coordinator" sub="JD and drive count leads that got at least that far">
+      <Card title="Leads by coordinator" sub={`${where} · JD and drive count leads that got at least that far`}>
         {m.coordinators.length === 0 ? <p className="text-sm text-vs-mute">No HR leads yet.</p> : (
           <div className="overflow-auto max-h-80">
             <table className="table">
@@ -317,7 +320,7 @@ export default function Dashboard() {
     ),
 
     followups: (
-      <Card title="Follow-ups due" link={['/admin/tasks', 'All tasks']}>
+      <Card title="Follow-ups due" sub={where} link={['/admin/tasks', 'All tasks']}>
         {m.due.length === 0 ? <p className="text-sm text-vs-mute">No follow-ups due.</p> : (
           <ul className="divide-y divide-vs-border">
             {m.due.slice(0, 6).map(l => (
@@ -338,7 +341,7 @@ export default function Dashboard() {
     ),
 
     upcoming: (
-      <Card title="Coming up" link={['/admin/drives', 'All drives']}>
+      <Card title="Coming up" sub={where} link={['/admin/drives', 'All drives']}>
         {m.events.length === 0 ? <p className="text-sm text-vs-mute">No interviews or rounds scheduled.</p> : (
           <ul className="divide-y divide-vs-border">
             {m.events.slice(0, 6).map(e => (

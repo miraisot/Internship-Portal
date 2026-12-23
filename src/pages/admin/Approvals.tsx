@@ -13,7 +13,7 @@ import {
 type Tab = 'documents' | 'marks' | 'profiles'
 type Who = Pick<StudentRecord, 'email' | 'name' | 'uid' | 'campus' | 'batch'>
 
-/** Certificate, Class 10/12 marks and personal-info approvals. Every decision is audit-logged. Resumes need no approval: they are listed under "All" to open. */
+/** Resume, certificate, Class 10/12 marks and personal-info approvals. Every decision is audit-logged. */
 export default function Approvals() {
   const { profile } = useAuth()
   const url = useUrlFilters()
@@ -41,9 +41,8 @@ export default function Approvals() {
   useEffect(() => { load() }, [])
 
   const inView = (email: string) => studentInView(people.get(email.toLowerCase())?.campus)
-  const waiting = (d: StudentDocument) => d.kind !== 'resume' && d.status === 'pending'
   const status = (s: ReviewStatus) => !onlyPending || s === 'pending'
-  const shownDocs = useMemo(() => docs.filter(d => inView(d.email) && (!onlyPending || waiting(d))), [docs, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shownDocs = useMemo(() => docs.filter(d => inView(d.email) && status(d.status)), [docs, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownMarks = useMemo(() => marks.filter(d => inView(d.email) && status(d.status)), [marks, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownProfiles = useMemo(() => profiles.filter(p => inView(p.email) && (!onlyPending || !p.locked)), [profiles, campus, onlyPending, people]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -76,14 +75,14 @@ export default function Approvals() {
     </div>
   )
 
-  const counts = { documents: docs.filter(d => waiting(d) && inView(d.email)).length, marks: marks.filter(m => m.status === 'pending' && inView(m.email)).length, profiles: profiles.filter(p => !p.locked && inView(p.email)).length }
+  const counts = { documents: docs.filter(d => d.status === 'pending' && inView(d.email)).length, marks: marks.filter(m => m.status === 'pending' && inView(m.email)).length, profiles: profiles.filter(p => !p.locked && inView(p.email)).length }
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold mr-2">Approvals</h1>
         {(['documents', 'marks', 'profiles'] as Tab[]).map(t => (
           <button key={t} className={tab === t ? 'btn' : 'btn-ghost'} onClick={() => url.set('tab', t)}>
-            {t === 'documents' ? 'Certificates' : t === 'marks' ? 'Class 10/12 marks' : 'Personal info'} ({counts[t]})
+            {t === 'documents' ? 'Resumes and certificates' : t === 'marks' ? 'Class 10/12 marks' : 'Personal info'} ({counts[t]})
           </button>
         ))}
         <div className="ml-auto flex gap-2">
@@ -102,7 +101,7 @@ export default function Approvals() {
                 <td><button className="text-vs-accent" onClick={() => openFile(d.path)}>{d.title}</button>
                   <div className="text-xs text-vs-mute capitalize">{d.kind}{d.issued_on ? ` · issued ${fmtDate(d.issued_on)}` : ''}</div></td>
                 <td>{fmtDate(d.created_at)}</td>
-                <td>{d.kind === 'resume' ? <span className="text-xs text-vs-mute">No approval needed</span> : d.status === 'pending' ? decision(d.id, () => decideDoc(d, 'approved'), () => decideDoc(d, 'rejected')) : <StatusPill status={d.status} note={d.review_note} />}</td></tr>
+                <td>{d.status === 'pending' ? decision(d.id, () => decideDoc(d, 'approved'), () => decideDoc(d, 'rejected')) : <StatusPill status={d.status} note={d.review_note} />}</td></tr>
             ))}</tbody>
           </table>
         ))}

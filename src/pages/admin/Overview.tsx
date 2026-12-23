@@ -121,7 +121,7 @@ export default function Overview() {
             <input className="input max-w-xs ml-auto" placeholder="Search name, email, UID" value={q} onChange={e => setQ(e.target.value)} />
           </div>
           <div className="overflow-auto"><table className="table min-w-[860px]">
-            <thead><tr><th>Student</th><th>Attendance</th><th>CGPA</th><th>Eligible</th><th>Selection cycle</th><th>Hiring pipeline</th><th>Documents</th></tr></thead>
+            <thead><tr><th>Student</th><th>Attendance</th><th>CGPA</th><th>Eligible</th><th>Selection cycle</th><th>Hiring pipeline</th><th>Approvals</th></tr></thead>
             <tbody>{students.map(r => {
               const e = r.email.toLowerCase(); const s = snaps.get(e)!; const isOpen = open === e
               return (
@@ -133,7 +133,7 @@ export default function Overview() {
                     <td>{s.eligible ? <span className="pill-ok">Yes</span> : <span className="pill-bad" title={s.failedRules.join('; ')}>No</span>}</td>
                     <td className="text-xs">{s.cycleStage ?? '—'}</td>
                     <td className="text-xs">{s.activeDrives.length ? s.activeDrives.map(x => `${x.position.company}: ${x.status}`).join('; ') : '—'}</td>
-                    <td className="text-xs">{s.pendingApprovals ? <span className="pill-warn">{s.pendingApprovals} pending</span> : s.hasResume ? 'Resume ✓' : '—'}</td>
+                    <td className="text-xs">{s.pendingApprovals ? <span className="pill-warn">{s.pendingApprovals} pending</span> : s.resumeApproved ? 'Resume ✓' : s.hasResume ? 'Resume not approved' : '—'}</td>
                   </tr>
                   {isOpen && (
                     <tr><td colSpan={7} className="bg-vs-bg/40">

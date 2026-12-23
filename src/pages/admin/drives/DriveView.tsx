@@ -2,12 +2,12 @@ import { FormEvent, ReactNode, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, fetchAll, downloadCsv, openFile } from '../../../lib/supabase'
 import { fmtDate, fmtDateTime } from '../../../lib/useStudentData'
-import { usePlacementData, todayIso } from '../../../lib/placementData'
+import { usePlacementData, todayIso, type PlacementData } from '../../../lib/placementData'
 import { DRIVE_RULE, driveBlocker } from '../../../lib/eligibility'
 import { driveProgress } from '../../../lib/pipeline'
 import {
   COMPANY_RATING_LABELS, DRIVE_MODE_LABELS, GENDER_LABELS, RESIDENCE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS,
-  type Position, type PositionApplication, type Round, type RoundKind, type RoundResult, type RoundResultValue,
+  type ReviewStatus, type Position, type PositionApplication, type Round, type RoundKind, type RoundResult, type RoundResultValue,
   type StudentProfile, type StudentRecord,
 } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
@@ -124,9 +124,11 @@ This cannot be undone.`)) return
   )
 }
 
+const RESUME_NOTE: Record<ReviewStatus, string> = { approved: '', pending: ' (approval pending)', rejected: ' (rejected)' }
+
 function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resumes, run }: {
   p: Position; editable: boolean; list: PositionApplication[]; rounds: Round[]; results: RoundResult[]
-  records: StudentRecord[]; cycleApps: Array<{ email: string; stage: string; pool_until: string | null }>; resumes: Array<{ email: string; path: string }>; run: Run
+  records: StudentRecord[]; cycleApps: Array<{ email: string; stage: string; pool_until: string | null }>; resumes: PlacementData['resumes']; run: Run
 }) {
   const [rf, setRf] = useState<{ name: string; kind: RoundKind; scheduled_at: string }>({ name: '', kind: 'aptitude', scheduled_at: '' })
   const [addEmail, setAddEmail] = useState('')
@@ -134,8 +136,11 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
   const recordOf = useMemo(() => new Map(records.map(r => [r.email.toLowerCase(), r])), [records])
   const today = todayIso()
   const inPool = (email: string) => cycleApps.some(a => a.email.toLowerCase() === email && a.stage === 'pool' && (a.pool_until ?? '') >= today)
-  // The newest resume the student uploaded
-  const resumeOf = (email: string) => resumes.find(d => d.email.toLowerCase() === email)?.path
+  // The newest approved resume, or the newest one if none is approved yet
+  const resumeOf = (email: string) => {
+    const own = resumes.filter(d => d.email.toLowerCase() === email)
+    return own.find(d => d.status === 'approved') ?? own[0]
+  }
 
   // Students who meet this drive's criteria and haven't been added yet
   const eligible = records.filter(r => {
@@ -223,7 +228,7 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
               const dp = driveProgress(p, a, rounds, results)
               return (
                 <tr key={a.id}>
-                  <td>{r?.name ?? e}<div className="text-xs text-vs-mute">{e}{r?.cgpa != null ? ` · CGPA ${r.cgpa}` : ''}{inPool(e) ? ' · pool' : ''}{' · '}{resumeOf(e) ? <button className="text-vs-accent hover:underline" onClick={() => openFile(resumeOf(e)!)}>Resume</button> : 'no resume'}</div></td>
+                  <td>{r?.name ?? e}<div className="text-xs text-vs-mute">{e}{r?.cgpa != null ? ` · CGPA ${r.cgpa}` : ''}{inPool(e) ? ' · pool' : ''}{' · '}{resumeOf(e) ? <button className="text-vs-accent hover:underline" onClick={() => openFile(resumeOf(e)!.path)}>Resume{RESUME_NOTE[resumeOf(e)!.status]}</button> : 'no resume'}</div></td>
                   <td className="text-xs">{dp.status}</td>
                   {rounds.map(rd => {
                     const v = results.find(x => x.round_id === rd.id && x.email.toLowerCase() === e)?.result ?? 'pending'

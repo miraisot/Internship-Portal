@@ -129,7 +129,7 @@ personal data: it is git-ignored; keep it private.
    Pull scores → Apply test results (60% overall and 60% DSA on both) → enter interview
    scores → Apply interview results (60% in every part) → talent pool for 6 months.
 5. **Drives** → a new drive is open to every student of its colleges with 75% attendance and CGPA 8 or more, as soon
-   as it is saved (or choose talent pool only); backlog and batch limits are optional. Resumes need no approval; certificates do. Marking an applicant "accepted"
+   as it is saved (or choose talent pool only); backlog and batch limits are optional. Admins approve resumes and certificates, but applying does not wait for it. Marking an applicant "accepted"
    removes them from the pool.
 
 Failing sets `failed_at`, which blocks a new application for 2 months.

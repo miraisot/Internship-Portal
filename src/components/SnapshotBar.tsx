@@ -38,8 +38,8 @@ export default function SnapshotBar({ s, compact }: { s: Snapshot | null; compac
         title={s.activeDrives.map(d => `${d.position.company}: ${d.where} · ${d.status}`).join('\n')}>
         {first ? `${first.position.company} · ${first.status}${s.activeDrives.length > 1 ? ` (+${s.activeDrives.length - 1})` : ''}` : 'No active drives'}
       </Tile>
-      <Tile label="Documents" tone={s.pendingApprovals ? 'warn' : s.hasResume ? 'ok' : 'mute'}>
-        {s.pendingApprovals ? `${s.pendingApprovals} awaiting approval` : s.hasResume ? 'Resume uploaded' : 'No resume yet'}
+      <Tile label="Documents" tone={s.pendingApprovals ? 'warn' : s.resumeApproved ? 'ok' : 'mute'}>
+        {s.pendingApprovals ? `${s.pendingApprovals} awaiting approval` : s.resumeApproved ? 'Resume approved' : s.hasResume ? 'Resume not approved' : 'No resume yet'}
       </Tile>
     </div>
   )
