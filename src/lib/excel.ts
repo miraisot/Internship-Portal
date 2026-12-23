@@ -36,7 +36,9 @@ export function toCampus(v: unknown): Campus | null | undefined {
 }
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
-export interface ParseResult { rows: StudentRecord[]; errors: string[]; unmatchedHeaders: string[] }
+/** Only the cells that were filled in: a blank cell must never clear a saved value. */
+export type StudentImportRow = Partial<StudentRecord> & { email: string }
+export interface ParseResult { rows: StudentImportRow[]; errors: string[]; unmatchedHeaders: string[] }
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null
@@ -64,7 +66,7 @@ export function rowsToRecords(table: unknown[][]): ParseResult {
   if (idx.email < 0) return { rows: [], errors: ['No "email" column found.'], unmatchedHeaders }
 
   const seen = new Set<string>()
-  const rows: StudentRecord[] = []
+  const rows: StudentImportRow[] = []
   table.slice(1).forEach((r, i) => {
     const line = i + 2
     const get = (c: Col) => (idx[c] >= 0 ? r[idx[c]] : null)
@@ -75,7 +77,8 @@ export function rowsToRecords(table: unknown[][]): ParseResult {
     if (campus === undefined) { errors.push(`Row ${line}: unknown college "${get('campus')}" (use ${CAMPUSES.join(', ')}).`); return }
     if (seen.has(email)) { errors.push(`Row ${line}: duplicate ${email}, later row kept.`) }
     seen.add(email)
-    rows.push({
+    const filled = (c: Col) => String(get(c) ?? '').trim() !== ''
+    const row: StudentRecord = {
       email,
       name: get('name') ? String(get('name')).trim() : null,
       uid: get('uid') ? String(get('uid')).trim() : null,
@@ -90,7 +93,8 @@ export function rowsToRecords(table: unknown[][]): ParseResult {
       batch: get('batch') ? String(get('batch')).trim() : null,
       branch: get('branch') ? String(get('branch')).trim() : null,
       semester: toNum(get('semester')),
-    })
+    }
+    rows.push(Object.fromEntries(Object.entries(row).filter(([k]) => k === 'email' || filled(k as Col))) as StudentImportRow)
   })
   // keep the last row per email
   const byEmail = new Map(rows.map(r => [r.email, r]))

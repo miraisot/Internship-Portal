@@ -7,6 +7,7 @@ import { checkEligibility } from '../../lib/eligibility'
 import { fmtDate } from '../../lib/useStudentData'
 import type { Application, ExceptionClaim, StudentRecord } from '../../lib/types'
 import MarksImport from '../../components/MarksImport'
+import StudentUidUpdate from '../../components/StudentUidUpdate'
 import { fetchAll } from '../../lib/supabase'
 
 export default function Students() {
@@ -42,13 +43,24 @@ export default function Students() {
       // becomes theirs when they have one; with several it is rejected (we can't guess).
       const mine = staff.admin_campuses
       if (!staff.super) {
-        const ok = (c: string | null) => (c ? (mine as string[]).includes(c) : mine.length === 1)
+        const ok = (c: string | null | undefined) => (c ? (mine as string[]).includes(c) : mine.length === 1)
         const skipped = res.rows.filter(r => !ok(r.campus))
         res.rows = res.rows.filter(r => ok(r.campus)).map(r => ({ ...r, campus: r.campus ?? mine[0] }))
         const blank = skipped.filter(r => !r.campus).length
         if (skipped.length - blank) res.errors.push(`${skipped.length - blank} rows belong to a college you don't manage and were skipped.`)
         if (blank) res.errors.push(`${blank} rows have no college and were skipped: fill in the campus column.`)
       }
+      // Students are identified by Student ID: never give an ID to a second email, never change a record's ID
+      const byEmail = new Map(records.map(r => [r.email.toLowerCase(), r]))
+      const byUid = new Map<string, StudentRecord[]>()
+      for (const r of records) { const u = r.uid?.trim(); if (u) byUid.set(u, [...(byUid.get(u) ?? []), r]) }
+      res.rows = res.rows.filter(r => {
+        const uid = r.uid?.trim(), old = byEmail.get(r.email)
+        if (uid && old?.uid?.trim() && old.uid.trim() !== uid) { res.errors.push(`${r.email}: has Student ID ${old.uid} in the portal, not ${uid}. Skipped.`); return false }
+        const owners = uid ? byUid.get(uid) ?? [] : []
+        if (owners.length && !owners.some(o => o.email.toLowerCase() === r.email)) { res.errors.push(`${r.email}: Student ID ${uid} already belongs to ${owners[0].name ?? owners[0].email}. Skipped.`); return false }
+        return true
+      })
       setParsed(res)
     } catch (e) { setMsg(`Could not read file: ${(e as Error).message}`) }
   }
@@ -57,8 +69,11 @@ export default function Students() {
     if (!parsed?.rows.length) return
     setBusy(true)
     const rows = parsed.rows.map(r => ({ ...r, imported_at: new Date().toISOString(), imported_by: profile!.id }))
-    for (let i = 0; i < rows.length; i += 500) {
-      const { error } = await supabase.from('ip_student_records').upsert(rows.slice(i, i + 500), { onConflict: 'email' })
+    // Rows with the same filled columns go together: a bulk upsert sets a column missing from a row to null
+    const groups = new Map<string, typeof rows>()
+    for (const r of rows) { const k = Object.keys(r).sort().join(','); groups.set(k, [...(groups.get(k) ?? []), r]) }
+    for (const g of groups.values()) for (let i = 0; i < g.length; i += 500) {
+      const { error } = await supabase.from('ip_student_records').upsert(g.slice(i, i + 500), { onConflict: 'email' })
       if (error) { setBusy(false); return setMsg(error.message) }
     }
     setBusy(false); setMsg(`Imported ${rows.length} students.`); setParsed(null); load()
@@ -85,7 +100,7 @@ export default function Students() {
     <div className="space-y-6">
       <section className="card space-y-3">
         <h1 className="text-lg font-semibold">Import student records</h1>
-        <p className="text-sm text-vs-mute">Upload an Excel (.xlsx) or CSV file. Columns: <code className="text-xs">{TEMPLATE_COLUMNS.join(', ')}</code>. Common header names (e.g. "Attendance %", "Roll No") are matched automatically. Existing students are updated by email.</p>
+        <p className="text-sm text-vs-mute">Upload an Excel (.xlsx) or CSV file. Columns: <code className="text-xs">{TEMPLATE_COLUMNS.join(', ')}</code>. Common header names (e.g. "Attendance %", "Roll No") are matched automatically. Use this to add new students (email is their login); existing ones are matched by email, only filled cells change, and a Student ID that belongs to another record is skipped. To update students by Student ID, use the section below.</p>
         <div className="flex flex-wrap gap-2 items-center">
           <input type="file" accept=".xlsx,.csv" onChange={e => onFile(e.target.files?.[0])} className="text-sm" />
           <button className="btn-ghost" onClick={downloadTemplate}>Download template</button>
@@ -101,6 +116,8 @@ export default function Students() {
         )}
         {msg && <p className="text-sm text-amber-200">{msg}</p>}
       </section>
+
+      <StudentUidUpdate records={records} onDone={load} />
 
       <MarksImport />
 

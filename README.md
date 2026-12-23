@@ -74,6 +74,11 @@ Both apps use **the same Supabase project**:
   lead for only an outside college is visible to special admins only.
   **Import CSV / Excel** adds up to 500 rows at once (template on the page): it previews every row,
   skips contacts that are already there, and only inserts, so existing leads are never changed.
+- **Students are identified by Student ID (`uid`)**; email is only their login. Records → **Update students by
+  Student ID** updates attendance, CGPA, SGPA etc. on every record with that ID (a student may have several
+  emails): only the columns in the sheet, never blanking a value, nothing added or deleted, and a copy of the
+  current values downloads first. The email import adds new students, changes only filled cells and refuses
+  a Student ID that already belongs to another record. Run `npm run db:backup` before any bulk change.
 - **Drive Details:** list, create / edit form and a page per drive (rounds, applicants, export).
   Feedback, note and company rating live in `ip_position_notes`, which students can't read.
 - **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,
