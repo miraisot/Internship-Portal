@@ -79,7 +79,7 @@ function Documents() {
   return (
     <div className="space-y-4">
       <form onSubmit={submit} className="card grid sm:grid-cols-4 gap-3 items-end">
-        <p className="sm:col-span-4 text-sm text-vs-mute">Upload your resume and recognised certificates as PDFs. An admin approves each one; only approved documents are shared with companies.</p>
+        <p className="sm:col-span-4 text-sm text-vs-mute">Upload your resume and recognised certificates as PDFs. Your resume needs no approval: it is ready as soon as you upload it, and the newest one is used. An admin approves certificates.</p>
         <div><label className="label">Type</label>
           <select className="input" value={kind} onChange={e => setKind(e.target.value as StudentDocument['kind'])}>
             <option value="resume">Resume</option><option value="certificate">Certificate</option></select></div>
@@ -87,7 +87,7 @@ function Documents() {
         <div><label className="label">Issued on</label><input className="input" type="date" value={issued} onChange={e => setIssued(e.target.value)} /></div>
         <div><label className="label">PDF (max 5 MB)</label><input type="file" accept="application/pdf" className="text-sm w-full" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
         {err && <p className="sm:col-span-4 text-sm text-rose-300">{err}</p>}
-        <div><button className="btn" disabled={busy}>{busy ? 'Uploading…' : 'Upload for approval'}</button></div>
+        <div><button className="btn" disabled={busy}>{busy ? 'Uploading…' : kind === 'resume' ? 'Upload resume' : 'Upload for approval'}</button></div>
       </form>
 
       <section className="card">
@@ -100,8 +100,8 @@ function Documents() {
                   {d.issued_on && <div className="text-xs text-vs-mute">Issued {fmtDate(d.issued_on)}</div>}</td>
                 <td className="capitalize">{d.kind}</td>
                 <td>{fmtDate(d.created_at)}</td>
-                <td><StatusPill status={d.status} note={d.review_note} />
-                  {d.status === 'rejected' && d.review_note && <div className="text-xs text-rose-200 mt-1">{d.review_note}</div>}</td>
+                <td>{d.kind === 'resume' ? <span className="pill-ok">Uploaded</span> : <StatusPill status={d.status} note={d.review_note} />}
+                  {d.kind !== 'resume' && d.status === 'rejected' && d.review_note && <div className="text-xs text-rose-200 mt-1">{d.review_note}</div>}</td>
                 <td className="text-right">{d.status !== 'approved' && <button className="btn-sm" onClick={() => remove(d)}>Delete</button>}</td>
               </tr>
             ))}</tbody>

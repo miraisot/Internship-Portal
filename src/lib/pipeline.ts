@@ -79,8 +79,9 @@ export interface Snapshot {
   cycleStage: string | null           // "Cycle 3 · Test"
   drives: DriveProgress[]
   activeDrives: DriveProgress[]
+  /** Certificates and marks waiting for an admin; resumes need no approval */
   pendingApprovals: number
-  resumeApproved: boolean
+  hasResume: boolean
 }
 
 export interface SnapshotInput {
@@ -117,8 +118,8 @@ export function buildSnapshot(i: SnapshotInput): Snapshot {
     cycleStage: active ? `${activeCycle?.name ?? 'Cycle'} · ${STAGE_LABELS[active.stage]}` : null,
     drives,
     activeDrives: drives.filter(d => d.active),
-    pendingApprovals: i.documents.filter(d => d.status === 'pending').length + i.marks.filter(m => m.status === 'pending').length,
-    resumeApproved: i.documents.some(d => d.kind === 'resume' && d.status === 'approved'),
+    pendingApprovals: i.documents.filter(d => d.kind !== 'resume' && d.status === 'pending').length + i.marks.filter(m => m.status === 'pending').length,
+    hasResume: i.documents.some(d => d.kind === 'resume'),
   }
 }
 

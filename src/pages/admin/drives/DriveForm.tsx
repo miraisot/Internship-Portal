@@ -11,12 +11,13 @@ import {
 } from '../../../lib/types'
 import { Icon } from '../../../components/icons'
 import { Field, PageHeader, SchemaNotice } from '../../../components/ui'
+import { DRIVE_RULE } from '../../../lib/eligibility'
 import { useCanEditDrive } from './shared'
 
 const blank = {
   company: '', hr_lead_id: '' as string, role: '', interview_date: '', technology: '', openings: '', stipend: '', stipend_amount: '',
   experience: '', qualification: '', drive_stage: 'planned' as DriveStage, mode: 'campus' as DriveMode, location: '', coordinator: '',
-  apply_by: '', description: '', pool_only: true, min_cgpa: '', max_backlogs: '', batches: '',
+  apply_by: '', description: '', pool_only: false, max_backlogs: '', batches: '',
   // staff-only notes (ip_position_notes)
   video_testimonial: false, feedback: '', note: '', company_rating: '' as CompanyRating,
 }
@@ -86,7 +87,7 @@ export default function DriveForm() {
         technology: existing.technology ?? '', openings: str(existing.openings), stipend: existing.stipend, stipend_amount: str(existing.stipend_amount),
         experience: existing.experience ?? '', qualification: existing.qualification ?? '', drive_stage: existing.drive_stage ?? 'planned',
         mode: existing.mode ?? 'campus', location: existing.location, coordinator: existing.coordinator ?? '', apply_by: existing.apply_by ?? '',
-        description: existing.description, pool_only: existing.pool_only, min_cgpa: str(existing.min_cgpa), max_backlogs: str(existing.max_backlogs),
+        description: existing.description, pool_only: existing.pool_only, max_backlogs: str(existing.max_backlogs),
         batches: existing.batches.join(', '),
         video_testimonial: n?.video_testimonial ?? false, feedback: n?.feedback ?? '', note: n?.note ?? '', company_rating: n?.company_rating ?? '',
       })
@@ -122,7 +123,7 @@ export default function DriveForm() {
     setBusy(true)
     const row: Record<string, unknown> = {
       company: f.company.trim(), role: f.role.trim(), location: f.location.trim(), stipend: f.stipend.trim(), description: f.description,
-      apply_by: f.apply_by || null, stipend_amount: num(f.stipend_amount), min_cgpa: num(f.min_cgpa), max_backlogs: num(f.max_backlogs),
+      apply_by: f.apply_by || null, stipend_amount: num(f.stipend_amount), max_backlogs: num(f.max_backlogs),
       batches: f.batches.split(',').map(s => s.trim()).filter(Boolean), pool_only: f.pool_only,
       campuses: fixedCampus ? [fixedCampus] : campuses,
     }
@@ -200,10 +201,9 @@ export default function DriveForm() {
         <div className="border-t border-vs-border pt-6">
           <h2 className="section-title mb-4"><Icon name="users" />Who can apply</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-4">
-            <Field label="Students">
+            <Field label="Students" hint={f.pool_only ? undefined : `${DRIVE_RULE}, checked automatically`}>
               <select className="input" value={f.pool_only ? 'pool' : 'all'} onChange={e => setF({ ...f, pool_only: e.target.value === 'pool' })}>
-                <option value="pool">Talent pool students only</option><option value="all">Any student meeting the criteria</option></select></Field>
-            <Field label="Min CGPA"><input className="input" type="number" step="0.01" min={0} max={10} value={f.min_cgpa} onChange={set('min_cgpa')} /></Field>
+                <option value="all">Eligible students</option><option value="pool">Talent pool students only</option></select></Field>
             <Field label="Max backlogs"><input className="input" type="number" min={0} value={f.max_backlogs} onChange={set('max_backlogs')} /></Field>
             <Field label="Batches" hint="Comma separated; blank = every batch"><input className="input" placeholder="2023-27, 2024-28" value={f.batches} onChange={set('batches')} /></Field>
             <div className="sm:col-span-2 lg:col-span-4">

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkEligibility, testsResult, interviewResult, poolWindow } from './eligibility.ts'
+import { checkEligibility, driveBlocker, testsResult, interviewResult, poolWindow } from './eligibility.ts'
 import type { Application, ExceptionClaim, StudentRecord } from './types.ts'
 
 const now = new Date('2026-12-02T10:00:00Z')
@@ -28,11 +28,20 @@ test('missing college blocks; unknown (undefined) is not checked', () => {
   assert.equal(checkEligibility(good, { now, campus: 'RGIB' }).eligible, true)
   assert.equal(checkEligibility(good, { now }).eligible, true)
 })
-test('SGPA alone above 8 is enough', () => {
-  assert.equal(checkEligibility({ ...good, cgpa: 7, last_sem_sgpa: 8.5 }, { now }).eligible, true)
+test('75% attendance and CGPA 8 are enough; just below either is not', () => {
+  assert.equal(checkEligibility({ ...good, attendance_pct: 75, cgpa: 8 }, { now }).eligible, true)
+  assert.equal(checkEligibility({ ...good, attendance_pct: 75, cgpa: 7.99 }, { now }).eligible, false)
+  assert.equal(checkEligibility({ ...good, cgpa: 7, last_sem_sgpa: 9 }, { now }).eligible, false)
 })
-test('exactly 8 is not above 8', () => {
-  assert.equal(checkEligibility({ ...good, cgpa: 8, last_sem_sgpa: 8 }, { now }).eligible, false)
+test('drives: attendance and CGPA rule, then the drive limits', () => {
+  const p = { max_backlogs: null, batches: [] as string[] }
+  const ok = { ...good, attendance_pct: 75, cgpa: 8, batch: '2025-2029' }
+  assert.equal(driveBlocker(p, ok), null)
+  assert.match(driveBlocker(p, { ...ok, attendance_pct: 74.9 })!, /75% attendance \(yours: 74.9%\)/)
+  assert.match(driveBlocker(p, { ...ok, attendance_pct: null, cgpa: null })!, /attendance.*not on record.*CGPA 8.*not on record/)
+  assert.match(driveBlocker({ ...p, batches: ['2026-2030'] }, ok)!, /2026-2030/)
+  assert.match(driveBlocker({ ...p, max_backlogs: 0 }, { ...ok, backlogs: 1 })!, /backlogs/)
+  assert.ok(driveBlocker(p, null))
 })
 test('cheating 2 months ago blocks, 4 months ago does not', () => {
   assert.equal(checkEligibility({ ...good, last_cheating_date: '2026-10-02' }, { now }).eligible, false)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useStudentData, fmtDate, fmtDateTime } from '../../lib/useStudentData'
+import { DRIVE_RULE, driveBlocker } from '../../lib/eligibility'
 import { driveProgress, type DriveProgress } from '../../lib/pipeline'
 import { DRIVE_MODE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS, type Position, type RoundResultValue } from '../../lib/types'
 
@@ -22,15 +23,12 @@ export default function Drives() {
   const open = positions.filter(p => p.status === 'open' && p.hiring_status === 'active' && !ended(p) && !positionApps.some(a => a.position_id === p.id))
 
   /** Why this student can't apply, or null if they can. Same rule as the database:
-   *  talent-pool students may apply to any open drive; others need its criteria. */
+   *  talent-pool students may apply to any open drive; others need the attendance and CGPA rule. */
   function blocker(p: Position): string | null {
     if (p.apply_by && p.apply_by < today) return 'Applications closed'
     if (inPool) return null
     if (p.pool_only) return 'Talent pool students only'
-    if (p.min_cgpa != null && (record?.cgpa ?? 0) < p.min_cgpa) return `Needs CGPA ${p.min_cgpa}+`
-    if (p.max_backlogs != null && (record?.backlogs ?? 0) > p.max_backlogs) return `Max ${p.max_backlogs} backlogs`
-    if (p.batches.length && !p.batches.includes(record?.batch ?? '')) return `Batches ${p.batches.join(', ')} only`
-    return null
+    return driveBlocker(p, record)
   }
 
   async function apply(id: string) {
@@ -89,8 +87,7 @@ export default function Drives() {
                 <p className="text-xs text-vs-mute">{[p.location, p.stipend, p.apply_by && `Apply by ${fmtDate(p.apply_by)}`, nRounds && `${nRounds} rounds`].filter(Boolean).join(' · ')}</p>
                 <DriveDetails p={p} />
                 <p className="text-xs">{[
-                  p.pool_only ? 'Talent pool only' : 'Open to eligible students',
-                  p.min_cgpa != null && `CGPA ${p.min_cgpa}+`,
+                  p.pool_only ? 'Talent pool only' : `Open to students with ${DRIVE_RULE}`,
                   p.max_backlogs != null && `≤ ${p.max_backlogs} backlogs`,
                   p.batches.length > 0 && `Batch ${p.batches.join(', ')}`,
                 ].filter(Boolean).join(' · ')}</p>

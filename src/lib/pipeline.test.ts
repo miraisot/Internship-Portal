@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { driveProgress, mean, outcomeOf } from './pipeline.ts'
-import type { Position, PositionApplication, Round, RoundResult } from './types.ts'
+import { buildSnapshot, driveProgress, mean, outcomeOf } from './pipeline.ts'
+import type { Position, PositionApplication, Round, RoundResult, StudentDocument } from './types.ts'
 
 const pos = (o: Partial<Position> = {}): Position => ({
   id: 'p1', company: 'Acme', role: 'SDE intern', description: '', location: '', stipend: '', apply_by: null,
@@ -73,4 +73,14 @@ test('a cancelled drive stops like closed hiring, but an offer still wins', () =
   assert.equal(d.active, false)
   assert.equal(driveProgress(pos({ drive_stage: 'cancelled' }), app(), [], []).status, 'Drive cancelled')
   assert.equal(driveProgress(pos({ drive_stage: 'cancelled' }), app('offered'), rounds, []).status, 'Offer made')
+})
+
+test('a resume needs no approval; a certificate still does', () => {
+  const doc = (kind: StudentDocument['kind']): StudentDocument =>
+    ({ id: kind, email: 's@x.edu', kind, title: kind, path: 'u/docs/x.pdf', issued_on: null, status: 'pending', review_note: '', created_at: '' })
+  const snap = (documents: StudentDocument[]) => buildSnapshot({
+    record: null, applications: [], exceptions: [], cycles: [], positions: [], positionApps: [], rounds: [], results: [], documents, marks: [],
+  })
+  assert.deepEqual([snap([doc('resume')]).hasResume, snap([doc('resume')]).pendingApprovals], [true, 0])
+  assert.deepEqual([snap([doc('certificate')]).hasResume, snap([doc('certificate')]).pendingApprovals], [false, 1])
 })

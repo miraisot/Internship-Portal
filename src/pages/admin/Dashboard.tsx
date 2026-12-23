@@ -38,7 +38,7 @@ function usePending() {
     let live = true
     const emails = (rows: { email: string }[]) => rows.map(r => r.email.toLowerCase())
     Promise.all([
-      fetchAll<{ email: string }>((a, b) => supabase.from('ip_documents').select('email').eq('status', 'pending').order('id').range(a, b)),
+      fetchAll<{ email: string }>((a, b) => supabase.from('ip_documents').select('email').eq('status', 'pending').neq('kind', 'resume').order('id').range(a, b)),
       fetchAll<{ email: string }>((a, b) => supabase.from('ip_marks').select('email').eq('status', 'pending').in('term', ['class10', 'class12']).order('email').order('term').range(a, b)),
       fetchAll<{ email: string }>((a, b) => supabase.from('ip_exceptions').select('email').eq('status', 'pending').order('id').range(a, b)),
     ]).then(([d, m, e]) => { if (live) setP({ documents: emails(d), marks: emails(m), exceptions: emails(e) }) }, () => {})
@@ -231,7 +231,7 @@ export default function Dashboard() {
         </div>
         <h3 className="text-[13px] font-medium mt-4 mb-2">Waiting for approval</h3>
         <div className="grid grid-cols-3 gap-2">
-          <CountTile label="Resumes and certificates" value={waiting(pending?.documents)} to="/admin/approvals?tab=documents" />
+          <CountTile label="Certificates" value={waiting(pending?.documents)} to="/admin/approvals?tab=documents" />
           <CountTile label="Class 10/12 marks" value={waiting(pending?.marks)} to="/admin/approvals?tab=marks" />
           <CountTile label="Exception claims" value={waiting(pending?.exceptions)} to="/admin/exceptions" />
         </div>

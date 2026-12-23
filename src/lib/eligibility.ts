@@ -1,7 +1,7 @@
 // Pure policy logic: no Supabase, no React, so it can be unit-tested with
 // `npm test`. The server repeats the apply-time check in ip_apply().
 import { POLICY } from './policy.ts'
-import type { Application, ExceptionClaim, InterviewScores, StudentRecord } from './types.ts'
+import type { Application, ExceptionClaim, InterviewScores, Position, StudentRecord } from './types.ts'
 
 export function addMonths(d: Date, months: number): Date {
   const r = new Date(d.getTime())
@@ -39,7 +39,6 @@ export function checkEligibility(
   const disc = parseDate(record.last_disciplinary_date)
   const att = record.attendance_pct ?? 0
   const cgpa = record.cgpa ?? 0
-  const sgpa = record.last_sem_sgpa ?? 0
 
   const checks: Check[] = [
     { rule: 'Integrity', ok: !cheat || cheat <= windowStart,
@@ -48,8 +47,8 @@ export function checkEligibility(
       detail: `No disciplinary action or code-of-conduct violation in the last ${POLICY.integrityWindowMonths} months` },
     { rule: 'Attendance', ok: att >= POLICY.minAttendancePct,
       detail: `At least ${POLICY.minAttendancePct}% (yours: ${record.attendance_pct ?? '—'}%)` },
-    { rule: 'Academics', ok: cgpa > POLICY.minGpaExclusive || sgpa > POLICY.minGpaExclusive,
-      detail: `CGPA or last-semester SGPA above ${POLICY.minGpaExclusive} (yours: CGPA ${record.cgpa ?? '—'}, SGPA ${record.last_sem_sgpa ?? '—'})` },
+    { rule: 'Academics', ok: cgpa >= POLICY.minCgpa,
+      detail: `CGPA ${POLICY.minCgpa} or more (yours: ${record.cgpa ?? '—'})` },
     { rule: 'Backlogs', ok: (record.backlogs ?? 0) === 0,
       detail: `No backlog in UT (yours: ${record.backlogs ?? 0})` },
   ]
@@ -79,6 +78,22 @@ export function checkEligibility(
   }
 
   return { eligible: blockers.length === 0 && (formOk || !!viaException), formOk, viaException, checks, blockers }
+}
+
+/** Shown wherever a drive says who can apply. */
+export const DRIVE_RULE = `${POLICY.minAttendancePct}%+ attendance, CGPA ${POLICY.minCgpa}+`
+
+/** Why a student can't apply to a drive that isn't pool-only, or null if they can: the attendance and
+ *  CGPA rule, then the drive's own backlog and batch limits. Same rule as ip_meets_drive() on the server. */
+export function driveBlocker(p: Pick<Position, 'max_backlogs' | 'batches'>, r: StudentRecord | null | undefined): string | null {
+  if (!r) return 'No academic record on file yet'
+  const why = [
+    (r.attendance_pct ?? 0) < POLICY.minAttendancePct && `Needs ${POLICY.minAttendancePct}% attendance (yours: ${r.attendance_pct != null ? `${r.attendance_pct}%` : 'not on record'})`,
+    (r.cgpa ?? 0) < POLICY.minCgpa && `Needs CGPA ${POLICY.minCgpa} or more (yours: ${r.cgpa ?? 'not on record'})`,
+    p.max_backlogs != null && (r.backlogs ?? 0) > p.max_backlogs && `Max ${p.max_backlogs} backlogs`,
+    p.batches.length > 0 && !p.batches.includes(r.batch ?? '') && `Batches ${p.batches.join(', ')} only`,
+  ].filter(Boolean)
+  return why.length ? why.join(' · ') : null
 }
 
 const pass = (v: number | null | undefined) => v != null && v >= POLICY.passPct

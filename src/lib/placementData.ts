@@ -11,7 +11,8 @@ export interface PlacementData {
   results: RoundResult[]
   records: StudentRecord[]
   cycleApps: Pick<Application, 'email' | 'stage' | 'pool_until'>[]
-  resumes: Pick<StudentDocument, 'email'>[]
+  /** Newest first; resumes need no approval */
+  resumes: Pick<StudentDocument, 'email' | 'path'>[]
   leads: HrLead[]
   notes: PositionNotes[]
 }
@@ -37,7 +38,7 @@ export function usePlacementData() {
         all<RoundResult>((a, b) => supabase.from('ip_round_results').select('*').range(a, b)),
         all<StudentRecord>((a, b) => supabase.from('ip_student_records').select('*').range(a, b)),
         all<PlacementData['cycleApps'][number]>((a, b) => supabase.from('ip_applications').select('email, stage, pool_until').range(a, b)),
-        all<PlacementData['resumes'][number]>((a, b) => supabase.from('ip_documents').select('email').eq('kind', 'resume').eq('status', 'approved').range(a, b)),
+        all<PlacementData['resumes'][number]>((a, b) => supabase.from('ip_documents').select('email, path').eq('kind', 'resume').order('created_at', { ascending: false }).order('id').range(a, b)),
       ])
       let leads: HrLead[] = [], notes: PositionNotes[] = [], missing = false
       try {

@@ -1,8 +1,9 @@
 import { FormEvent, ReactNode, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase, fetchAll, downloadCsv } from '../../../lib/supabase'
+import { supabase, fetchAll, downloadCsv, openFile } from '../../../lib/supabase'
 import { fmtDate, fmtDateTime } from '../../../lib/useStudentData'
 import { usePlacementData, todayIso } from '../../../lib/placementData'
+import { DRIVE_RULE, driveBlocker } from '../../../lib/eligibility'
 import { driveProgress } from '../../../lib/pipeline'
 import {
   COMPANY_RATING_LABELS, DRIVE_MODE_LABELS, GENDER_LABELS, RESIDENCE_LABELS, ROUND_KIND_LABELS, ROUND_RESULT_LABELS,
@@ -59,7 +60,7 @@ This cannot be undone.`)) return
   }
   const notes = d.notes.find(x => x.position_id === p.id)
   const lead = p.hr_lead_id ? d.leads.find(l => l.id === p.hr_lead_id) : undefined
-  const criteria = [p.min_cgpa != null && `CGPA ${p.min_cgpa}+`, p.max_backlogs != null && `≤ ${p.max_backlogs} backlogs`, p.batches.length > 0 && `Batch ${p.batches.join(', ')}`].filter(Boolean).join(' · ')
+  const criteria = [!p.pool_only && DRIVE_RULE, p.max_backlogs != null && `≤ ${p.max_backlogs} backlogs`, p.batches.length > 0 && `Batch ${p.batches.join(', ')}`].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-5">
@@ -125,7 +126,7 @@ This cannot be undone.`)) return
 
 function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resumes, run }: {
   p: Position; editable: boolean; list: PositionApplication[]; rounds: Round[]; results: RoundResult[]
-  records: StudentRecord[]; cycleApps: Array<{ email: string; stage: string; pool_until: string | null }>; resumes: Array<{ email: string }>; run: Run
+  records: StudentRecord[]; cycleApps: Array<{ email: string; stage: string; pool_until: string | null }>; resumes: Array<{ email: string; path: string }>; run: Run
 }) {
   const [rf, setRf] = useState<{ name: string; kind: RoundKind; scheduled_at: string }>({ name: '', kind: 'aptitude', scheduled_at: '' })
   const [addEmail, setAddEmail] = useState('')
@@ -133,7 +134,8 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
   const recordOf = useMemo(() => new Map(records.map(r => [r.email.toLowerCase(), r])), [records])
   const today = todayIso()
   const inPool = (email: string) => cycleApps.some(a => a.email.toLowerCase() === email && a.stage === 'pool' && (a.pool_until ?? '') >= today)
-  const hasResume = (email: string) => resumes.some(d => d.email.toLowerCase() === email)
+  // The newest resume the student uploaded
+  const resumeOf = (email: string) => resumes.find(d => d.email.toLowerCase() === email)?.path
 
   // Students who meet this drive's criteria and haven't been added yet
   const eligible = records.filter(r => {
@@ -141,8 +143,7 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
     if (list.some(a => a.email.toLowerCase() === e)) return false
     if (p.campuses.length && (!r.campus || !p.campuses.includes(r.campus))) return false
     if (p.pool_only) return inPool(e)
-    return (p.min_cgpa == null || (r.cgpa ?? 0) >= p.min_cgpa) && (p.max_backlogs == null || r.backlogs <= p.max_backlogs)
-      && (!p.batches.length || p.batches.includes(r.batch ?? ''))
+    return !driveBlocker(p, r)
   })
 
   async function addRound(e: FormEvent) {
@@ -222,7 +223,7 @@ function Pipeline({ p, editable, list, rounds, results, records, cycleApps, resu
               const dp = driveProgress(p, a, rounds, results)
               return (
                 <tr key={a.id}>
-                  <td>{r?.name ?? e}<div className="text-xs text-vs-mute">{e}{r?.cgpa != null ? ` · CGPA ${r.cgpa}` : ''}{inPool(e) ? ' · pool' : ''}{hasResume(e) ? '' : ' · no approved resume'}</div></td>
+                  <td>{r?.name ?? e}<div className="text-xs text-vs-mute">{e}{r?.cgpa != null ? ` · CGPA ${r.cgpa}` : ''}{inPool(e) ? ' · pool' : ''}{' · '}{resumeOf(e) ? <button className="text-vs-accent hover:underline" onClick={() => openFile(resumeOf(e)!)}>Resume</button> : 'no resume'}</div></td>
                   <td className="text-xs">{dp.status}</td>
                   {rounds.map(rd => {
                     const v = results.find(x => x.round_id === rd.id && x.email.toLowerCase() === e)?.result ?? 'pending'

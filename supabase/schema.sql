@@ -431,7 +431,7 @@ begin
   if r.last_cheating_date is not null and r.last_cheating_date > current_date - interval '3 months' then reasons := array_append(reasons, 'cheating case in last 3 months'::text); end if;
   if r.last_disciplinary_date is not null and r.last_disciplinary_date > current_date - interval '3 months' then reasons := array_append(reasons, 'disciplinary action in last 3 months'::text); end if;
   if coalesce(r.attendance_pct, 0) < 75 then reasons := array_append(reasons, 'attendance below 75%'::text); end if;
-  if not (coalesce(r.cgpa, 0) > 8 or coalesce(r.last_sem_sgpa, 0) > 8) then reasons := array_append(reasons, 'CGPA and last-semester SGPA not above 8'::text); end if;
+  if coalesce(r.cgpa, 0) < 8 then reasons := array_append(reasons, 'CGPA below 8'::text); end if;
   if coalesce(r.backlogs, 0) > 0 then reasons := array_append(reasons, 'backlog in UT'::text); end if;
   form_ok := coalesce(array_length(reasons, 1), 0) = 0;
 
@@ -666,11 +666,13 @@ language sql stable security definer set search_path = public as $$
                  where position_id = p_position and lower(email) = public.current_email());
 $$;
 
--- Does the signed-in student meet this drive's criteria (CGPA, backlogs, batch)?
+-- Can the signed-in student apply to this drive: 75% attendance and CGPA 8 for every drive
+-- (same numbers as src/lib/policy.ts), plus the drive's own backlog and batch limits.
+-- ip_positions.min_cgpa is no longer used.
 create or replace function public.ip_meets_drive(p_position uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((
-    select (p.min_cgpa is null or coalesce(r.cgpa, 0) >= p.min_cgpa)
+    select coalesce(r.attendance_pct, 0) >= 75 and coalesce(r.cgpa, 0) >= 8
        and (p.max_backlogs is null or coalesce(r.backlogs, 0) <= p.max_backlogs)
        and (p.batches = '{}' or r.batch = any(p.batches))
     from public.ip_positions p, public.ip_student_records r

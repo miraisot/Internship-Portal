@@ -32,14 +32,14 @@ export default function SnapshotBar({ s, compact }: { s: Snapshot | null; compac
       <Tile label="Attendance" tone={att == null ? 'mute' : att >= POLICY.minAttendancePct ? 'ok' : 'bad'}>
         {att == null ? '—' : `${att}%`}
       </Tile>
-      <Tile label="CGPA" tone={s.cgpa == null ? 'mute' : s.cgpa > POLICY.minGpaExclusive ? 'ok' : 'warn'}>{s.cgpa ?? '—'}</Tile>
+      <Tile label="CGPA" tone={s.cgpa == null ? 'mute' : s.cgpa >= POLICY.minCgpa ? 'ok' : 'warn'}>{s.cgpa ?? '—'}</Tile>
       <Tile label="Selection cycle" tone={s.cycleStage ? 'info' : 'mute'}>{s.cycleStage ?? 'No active application'}</Tile>
       <Tile label="Hiring pipeline" tone={first ? first.tone : 'mute'}
         title={s.activeDrives.map(d => `${d.position.company}: ${d.where} · ${d.status}`).join('\n')}>
         {first ? `${first.position.company} · ${first.status}${s.activeDrives.length > 1 ? ` (+${s.activeDrives.length - 1})` : ''}` : 'No active drives'}
       </Tile>
-      <Tile label="Approvals" tone={s.pendingApprovals ? 'warn' : s.resumeApproved ? 'ok' : 'mute'}>
-        {s.pendingApprovals ? `${s.pendingApprovals} pending` : s.resumeApproved ? 'Resume approved' : 'No resume approved'}
+      <Tile label="Documents" tone={s.pendingApprovals ? 'warn' : s.hasResume ? 'ok' : 'mute'}>
+        {s.pendingApprovals ? `${s.pendingApprovals} awaiting approval` : s.hasResume ? 'Resume uploaded' : 'No resume yet'}
       </Tile>
     </div>
   )
