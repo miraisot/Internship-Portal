@@ -28,9 +28,3 @@ export function dueOf(l: Pick<HrLead, 'lead_stage' | 'next_follow_up'>, today: s
 /** Whole days a follow-up is late (0 if not late). */
 export const daysLate = (f: string | null, today: string) =>
   f && f < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${f}T00:00:00Z`)) / 86400000) : 0
-
-/** Adds a dated line to the lead's remark; earlier text is kept as it was. */
-export function appendRemark(remark: string, entry: { date: string; by: string; note: string }): string {
-  const line = `[${entry.date}${entry.by ? ` · ${entry.by}` : ''}] ${entry.note.trim()}`
-  return remark.trim() ? `${remark.replace(/\s+$/, '')}\n${line}` : line
-}

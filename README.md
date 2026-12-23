@@ -84,9 +84,13 @@ Both apps use **the same Supabase project**:
   a Student ID that already belongs to another record. Run `npm run db:backup` before any bulk change.
 - **Drive Details:** list, create / edit form and a page per drive (rounds, applicants, export).
   Feedback, note and company rating live in `ip_position_notes`, which students can't read.
+- **Communication and timeline** (`ip_lead_logs`): a tab on each HR lead. Calls, emails, messages and meetings
+  are logged with contact, result, note, stage and next follow-up; the timeline adds stage and detail changes from
+  the audit log and the drives created. Entries can't be edited; the author or a special admin can delete one.
+  Needs `npm run db:apply` (or `scripts/hr-lead-log.sql`) first.
 - **Tasks / Overdue tasks:** follow-up calls from the HR leads' "next follow-up" date (overdue,
-  today, next 7 days, later, no date); the sidebar shows the overdue count. **Log call** adds a
-  dated line to the lead's remark (earlier remarks are kept) and sets the stage and next follow-up.
+  today, next 7 days, later, no date); the sidebar shows the overdue count. **Log** adds an
+  entry to the lead's communication log and sets the stage and next follow-up.
 - **Applicants:** every student in every drive, with a count for each step (waiting for round 1, 2…,
   awaiting offer, selected, joined, rejected), drive / batch / status filters and CSV export.
 - **Placed candidates:** students marked offered (Selected) or accepted (Joined), with CSV export.

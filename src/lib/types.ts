@@ -193,6 +193,25 @@ export interface HrLead {
   updated_at: string
 }
 
+export type LogKind = 'call' | 'email' | 'whatsapp' | 'linkedin' | 'meeting' | 'note'
+export const LOG_KIND_LABELS: Record<LogKind, string> = { call: 'Call', email: 'Email', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', meeting: 'Meeting', note: 'Note' }
+export type LogOutcome = 'connected' | 'no_answer' | 'busy' | 'call_back' | 'wrong_number'
+export const LOG_OUTCOME_LABELS: Record<LogOutcome, string> = { connected: 'Connected', no_answer: 'No answer', busy: 'Busy', call_back: 'Asked to call back', wrong_number: 'Wrong number' }
+/** One call, email, message or meeting with a lead (ip_lead_logs). */
+export interface LeadLog {
+  id: string
+  lead_id: string
+  kind: LogKind
+  /** Calls only */
+  outcome: LogOutcome | ''
+  contact: string
+  note: string
+  happened_at: string
+  created_by: string
+  by_name: string
+  created_at: string
+}
+
 export type WorkMode = 'onsite' | 'hybrid' | 'remote'
 export const WORK_MODE_LABELS: Record<WorkMode, string> = { onsite: 'Onsite', hybrid: 'Hybrid', remote: 'Remote' }
 export type AdminRole = 'special' | 'approved' | 'college'

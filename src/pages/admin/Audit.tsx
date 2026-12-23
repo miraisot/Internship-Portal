@@ -7,6 +7,7 @@ const ENTITY_LABELS: Record<string, string> = {
   positions: 'Drive', rounds: 'Round', round_results: 'Round result', position_applications: 'Drive applicant',
   applications: 'Selection application', exceptions: 'Exception', documents: 'Document', marks: 'Marks',
   student_profiles: 'Personal info', campus_admins: 'Admin', assessment_scores: 'Assessment marks',
+  hr_leads: 'HR lead', lead_logs: 'HR lead log entry', position_notes: 'Drive notes',
 }
 const PAGE = 100
 

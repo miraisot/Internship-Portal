@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, appendRemark, daysLate, dueOf } from './tasks.ts'
+import { addDays, daysLate, dueOf } from './tasks.ts'
 
 const T = '2026-12-04'
 const lead = (next_follow_up: string | null, lead_stage: 'new' | 'closed' | 'not_interested' = 'new') => ({ next_follow_up, lead_stage })
@@ -20,9 +20,4 @@ test('date arithmetic crosses months and years', () => {
   assert.equal(daysLate('2026-11-29', T), 5)
   assert.equal(daysLate(T, T), 0)
   assert.equal(daysLate(null, T), 0)
-})
-
-test('call notes are appended, never replacing the remark', () => {
-  assert.equal(appendRemark('', { date: T, by: 'Nikhil', note: ' Called HR ' }), '[2026-12-04 · Nikhil] Called HR')
-  assert.equal(appendRemark('First talk.\n', { date: T, by: '', note: 'Sent JD' }), 'First talk.\n[2026-12-04] Sent JD')
 })

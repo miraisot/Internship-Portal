@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../../lib/auth'
 import { useAdminCampus } from '../../../lib/adminCampus'
@@ -16,6 +16,7 @@ import {
 import { Icon } from '../../../components/icons'
 import { Field, PageHeader, SchemaNotice } from '../../../components/ui'
 import { StagePill } from '../drives/shared'
+import { LeadTimeline } from './LeadTimeline'
 
 const blank = () => ({
   campuses: [] as Campus[], others: false, other_college: '', work_mode: '' as WorkMode | '', company: '', contacts: [blankContact()] as HrContact[], address: '',
@@ -30,7 +31,9 @@ export default function HrLeadForm() {
   const nav = useNavigate()
   const { staff, profile, canEditPipeline } = useAuth()
   const { campus, fixed: fixedCampus, colleges } = useAdminCampus()
-  const { d, error, newSchemaMissing } = usePlacementData()
+  const { d, error, newSchemaMissing, reload } = usePlacementData()
+  const [params, setParams] = useSearchParams()
+  const onTimeline = !!id && params.get('tab') === 'timeline'
   const [f, setF] = useState<Form>(() => ({ ...blank(), campuses: fixedCampus ? [fixedCampus] : campus ? [campus] : [] }))
   const [ready, setReady] = useState(!id)
   const [busy, setBusy] = useState(false)
@@ -64,6 +67,7 @@ export default function HrLeadForm() {
   const shownColleges = CAMPUSES.filter(c => colleges.includes(c) || f.campuses.includes(c))
   const mainCollege = editable ? collegesToColumns(f.campuses, null, colleges).campus : lead?.campus ?? null
   const drives = lead ? d.positions.filter(p => p.hr_lead_id === lead.id) : []
+  const logs = lead ? d.logs.filter(l => l.lead_id === lead.id) : []
 
   async function save(e: FormEvent) {
     e.preventDefault(); setErr(null)
@@ -99,7 +103,19 @@ export default function HrLeadForm() {
         {lead && editable && <Link to={`/admin/drives/new?lead=${lead.id}`} className="btn-ghost inline-flex items-center gap-1.5"><Icon name="plus" />Create drive</Link>}
       </PageHeader>
 
-      <form onSubmit={save} className="card space-y-6">
+      {lead && (
+        <div className="flex flex-wrap gap-1 border-b border-vs-border mb-5">
+          {([[false, 'Lead details'], [true, `Communication and timeline${logs.length ? ` (${logs.length})` : ''}`]] as [boolean, string][]).map(([t, label]) => (
+            <button key={label} type="button" aria-pressed={onTimeline === t} onClick={() => setParams(t ? { tab: 'timeline' } : {}, { replace: true })}
+              className={`px-3 py-2 text-sm -mb-px border-b-2 ${onTimeline === t ? 'border-vs-accent text-vs-text font-medium' : 'border-transparent text-vs-mute hover:text-vs-text'}`}>{label}</button>
+          ))}
+        </div>
+      )}
+      {/* The form below keeps its unsaved edits, but takes the stage and date just saved with a log entry */}
+      {lead && onTimeline && <LeadTimeline lead={lead} logs={logs} drives={drives} editable={editable} reload={reload}
+        onSaved={(stage, next) => setF(x => ({ ...x, lead_stage: stage, next_follow_up: next ?? '' }))} />}
+
+      <form onSubmit={save} className={`card space-y-6 ${onTimeline ? 'hidden' : ''}`}>
         <fieldset disabled={!editable} className="space-y-6">
           <div>
             <h2 className="section-title mb-4"><Icon name="building" />Company Information</h2>
@@ -187,7 +203,7 @@ export default function HrLeadForm() {
         </div>
       </form>
 
-      {lead && (
+      {lead && !onTimeline && (
         <section className="card mt-5">
           <h2 className="font-semibold mb-3">Drives from this lead ({drives.length})</h2>
           {drives.length === 0 ? <p className="text-sm text-vs-mute">No drives yet.</p> : (

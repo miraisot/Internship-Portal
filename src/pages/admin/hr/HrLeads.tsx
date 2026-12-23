@@ -7,6 +7,7 @@ import { canEditPipelineIn } from '../../../lib/access'
 import { contactsSearchText, leadContacts } from '../../../lib/contacts'
 import { leadCollegeText, leadInView } from '../../../lib/leads'
 import { hasReached, leadSaveError, leadsWithDrive, MILESTONE_LABELS, NO_COORDINATOR } from '../../../lib/leadOverview'
+import { lastLogs, logTitle } from '../../../lib/leadTimeline'
 import { useUrlFilters } from '../../../lib/useUrlFilters'
 import { todayIso, usePlacementData } from '../../../lib/placementData'
 import { fmtDate } from '../../../lib/useStudentData'
@@ -50,6 +51,7 @@ export default function HrLeads() {
       .filter(l => !dueOnly || (OPEN(l) && !!l.next_follow_up && l.next_follow_up <= today))
       .filter(l => !needle || [l.company, contactsSearchText(l), l.technology, l.coordinator, l.address, l.other_college ?? ''].some(v => v.toLowerCase().includes(needle)))
   }, [leads, q, stage, reached, coordinator, withDrive, source, dueOnly, today])
+  const last = useMemo(() => lastLogs(d?.logs ?? []), [d])
   const drivesOf = (id: string) => (d?.positions ?? []).filter(p => p.hr_lead_id === id).length
 
   async function setLeadStage(l: HrLead, s: LeadStage) {
@@ -109,10 +111,10 @@ export default function HrLeads() {
           <p className="text-sm text-vs-mute py-6 text-center">{leads.length ? 'No leads match these filters.' : 'No HR leads yet.'}</p>
         ) : (
           <div className="overflow-auto">
-            <table className="table min-w-[1000px]">
+            <table className="table min-w-[1250px]">
               <thead><tr>
                 <th>Company</th><th>HR / contact</th><th>Source</th><th>Technology</th><th>Coordinator</th>
-                <th>Stage</th><th>Lead date</th><th>Next follow-up</th>{!campus && <th>College</th>}<th>Mode</th><th />
+                <th>Stage</th><th>Lead date</th><th>Last contact</th><th>Next follow-up</th>{!campus && <th>College</th>}<th>Mode</th><th />
               </tr></thead>
               <tbody>{rows.map(l => {
                 const overdue = OPEN(l) && l.next_follow_up && l.next_follow_up < today
@@ -133,6 +135,9 @@ export default function HrLeads() {
                           {Object.entries(LEAD_STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                       : <span className={STAGE_PILL[l.lead_stage]}>{LEAD_STAGE_LABELS[l.lead_stage]}</span>}</td>
                     <td className="whitespace-nowrap">{fmtDate(l.lead_date)}</td>
+                    <td className="whitespace-nowrap">{last.get(l.id)
+                      ? <Link to={`/admin/hr-leads/${l.id}?tab=timeline`} className="hover:text-vs-accent" title={last.get(l.id)!.note}>{fmtDate(last.get(l.id)!.happened_at)}<div className="text-xs text-vs-mute max-w-[10rem] truncate">{logTitle(last.get(l.id)!)}</div></Link>
+                      : <span className="text-vs-mute">—</span>}</td>
                     <td className="whitespace-nowrap">{l.next_follow_up
                       ? <span className={overdue ? 'pill-bad' : dueToday ? 'pill-warn' : ''}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDate(l.next_follow_up)}</span>
                       : <span className="text-vs-mute">—</span>}</td>
@@ -141,6 +146,7 @@ export default function HrLeads() {
                     <td className="whitespace-nowrap text-right">
                       {n > 0 && <span className="text-xs text-vs-mute mr-2">{n} drive{n > 1 ? 's' : ''}</span>}
                       <Link to={`/admin/hr-leads/${l.id}`} className="btn-sm inline-flex items-center gap-1"><Icon name={canEdit(l) ? 'edit' : 'eye'} className="w-3.5 h-3.5" />{canEdit(l) ? 'Edit' : 'View'}</Link>
+                      <Link to={`/admin/hr-leads/${l.id}?tab=timeline`} className="btn-sm inline-flex items-center gap-1 ml-1.5"><Icon name="phone" className="w-3.5 h-3.5" />{canEdit(l) ? 'Log' : 'Timeline'}</Link>
                       {canEdit(l) && <Link to={`/admin/drives/new?lead=${l.id}`} className="btn-sm inline-flex items-center gap-1 ml-1.5"><Icon name="plus" className="w-3.5 h-3.5" />Drive</Link>}
                     </td>
                   </tr>

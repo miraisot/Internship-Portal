@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, fetchAll } from './supabase'
 import type {
-  Application, HrLead, Position, PositionApplication, PositionNotes, Round, RoundResult, StudentDocument, StudentRecord,
+  Application, HrLead, LeadLog, Position, PositionApplication, PositionNotes, Round, RoundResult, StudentDocument, StudentRecord,
 } from './types'
 
 export interface PlacementData {
@@ -15,6 +15,8 @@ export interface PlacementData {
   resumes: Pick<StudentDocument, 'email' | 'path'>[]
   leads: HrLead[]
   notes: PositionNotes[]
+  /** Communication with HR leads; empty until the database update that adds it */
+  logs: LeadLog[]
 }
 
 /**
@@ -47,8 +49,10 @@ export function usePlacementData() {
           all<PositionNotes>((a, b) => supabase.from('ip_position_notes').select('*').range(a, b)),
         ])
       } catch { missing = true }
+      let logs: LeadLog[] = []
+      try { logs = await all<LeadLog>((a, b) => supabase.from('ip_lead_logs').select('*').order('happened_at', { ascending: false }).order('id').range(a, b)) } catch { /* table not there yet */ }
       setMissing(missing)
-      setD({ positions, apps, rounds, results, records, cycleApps, resumes, leads, notes })
+      setD({ positions, apps, rounds, results, records, cycleApps, resumes, leads, notes, logs })
       setError(null)
     } catch (e) { setError((e as Error).message) }
   }, [])
