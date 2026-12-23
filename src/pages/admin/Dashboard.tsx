@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { fetchAll, supabase } from '../../lib/supabase'
 import { moveSection, readLayout, SECTIONS, toggleSection, type Layout, type SectionId } from '../../lib/dashboardLayout'
 import { byCoordinator, leadsWithDrive, milestoneCounts, MILESTONE_LABELS, NO_COORDINATOR } from '../../lib/leadOverview'
+import { canApplyToDrives, DRIVE_RULE } from '../../lib/eligibility'
 import { groupStudents } from '../../lib/studentGroups'
 import { isOpenLead } from '../../lib/tasks'
 import { leadInView } from '../../lib/leads'
@@ -120,8 +121,10 @@ export default function Dashboard() {
     const withDrive = leadsWithDrive(d.positions)
     const mine = (email: string) => studentInView(campusOf.get(email.toLowerCase()))
     const cycle = d.cycleApps.filter(a => mine(a.email))
+    const current = groupStudents(d.records).filter(g => g.current && studentInView(g.merged.campus))
     const students = {
-      current: groupStudents(d.records).filter(g => g.current && studentInView(g.merged.campus)).length,
+      current: current.length,
+      eligible: current.filter(g => canApplyToDrives(g.merged)).length,
       selecting: cycle.filter(a => ['applied', 'test', 'interview'].includes(a.stage)).length,
       pool: cycle.filter(a => a.stage === 'pool' && (a.pool_until ?? '') >= today).length,
     }
@@ -153,7 +156,7 @@ export default function Dashboard() {
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-mirai-blue via-[#1f63d6] to-mirai-teal text-white p-6 sm:p-8 shadow-md">
         <div aria-hidden="true" className="absolute -right-16 -top-20 w-80 h-80 rounded-full border-[28px] border-white/10" />
         <div aria-hidden="true" className="absolute right-10 -bottom-24 w-56 h-56 rounded-full bg-white/10" />
-        <div className="relative flex flex-wrap items-end gap-x-10 gap-y-6">
+        <div className="relative flex flex-wrap xl:flex-nowrap items-end gap-x-8 gap-y-6">
           <div>
             <h2 className="text-2xl font-semibold">Placement Analytics</h2>
             <p className="text-white/80 text-sm mt-1">{where} · company drives</p>
@@ -162,9 +165,10 @@ export default function Dashboard() {
               <div className="text-white/80 text-sm mt-2">Success rate <span className="text-white/60">(selected + joined, of all candidates)</span></div>
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-1 gap-y-2 xl:shrink-0">
             {([
-              ['Drives', drives.length, '/admin/drives'], ['Candidates', candidates, '/admin/applicants'], ['Selected', s.selected, OUTCOME_LINK.selected],
+              ['Eligible students', m.students.eligible, '/admin/students?eligible=drive'], ['Not eligible', m.students.current - m.students.eligible, '/admin/students?eligible=drive-not'],
+              ['Drives', drives.length, '/admin/drives'], ['Candidates applied', candidates, '/admin/applicants'], ['Selected', s.selected, OUTCOME_LINK.selected],
               ['Joined', s.joined, OUTCOME_LINK.joined], ['Rejected', s.rejected, OUTCOME_LINK.rejected], ['In process', s.process, OUTCOME_LINK.process],
             ] as [string, number, string][]).map(([k, v, to]) => (
               <Link key={k} to={to} className="min-w-[7rem] rounded-lg px-3 py-1.5 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
@@ -172,6 +176,7 @@ export default function Dashboard() {
                 <span className="block text-[28px] font-semibold leading-tight">{v}</span>
               </Link>
             ))}
+            <p className="col-span-full px-3 text-xs text-white/75">Eligible = {DRIVE_RULE}, out of {m.students.current} current students</p>
           </div>
         </div>
       </section>

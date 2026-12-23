@@ -96,6 +96,9 @@ export function driveBlocker(p: Pick<Position, 'max_backlogs' | 'batches'>, r: S
   return why.length ? why.join(' · ') : null
 }
 
+/** Meets the attendance and CGPA rule every drive has, before any drive's own limits. */
+export const canApplyToDrives = (r: StudentRecord) => driveBlocker({ max_backlogs: null, batches: [] }, r) === null
+
 const pass = (v: number | null | undefined) => v != null && v >= POLICY.passPct
 
 /** Stage 1: each test >= 60% overall AND its DSA section >= 60%. Null = not scored yet. */

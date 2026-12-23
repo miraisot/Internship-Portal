@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import { useAdminCampus } from '../../lib/adminCampus'
 import { parseStudentFile, templateCsv, TEMPLATE_COLUMNS, type ParseResult } from '../../lib/excel'
-import { checkEligibility } from '../../lib/eligibility'
+import { canApplyToDrives, checkEligibility, DRIVE_RULE } from '../../lib/eligibility'
+import { POLICY } from '../../lib/policy'
+import { useUrlFilters } from '../../lib/useUrlFilters'
 import { fmtDate } from '../../lib/useStudentData'
 import type { Application, ExceptionClaim, StudentRecord } from '../../lib/types'
 import MarksImport from '../../components/MarksImport'
 import StudentUidUpdate from '../../components/StudentUidUpdate'
 import { fetchAll } from '../../lib/supabase'
 import { groupStudents } from '../../lib/studentGroups'
+
+/** Drives check attendance and CGPA only; a selection cycle checks more (year, backlogs, conduct, active application). */
+const ELIGIBILITY = { drive: true, 'drive-not': false, cycle: true, 'cycle-not': false }
 
 export default function Students() {
   const { profile, staff } = useAuth()
@@ -21,7 +26,11 @@ export default function Students() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  const [only, setOnly] = useState<'all' | 'eligible' | 'not'>('all')
+  const url = useUrlFilters()
+  const only = url.pick('eligible', ELIGIBILITY)
+  const byCycle = only.startsWith('cycle')
+  const list = useRef<HTMLElement>(null)
+  const [jump, setJump] = useState(!!only)
   const [who, setWho] = useState<'current' | 'others' | 'all'>('current')
   const [pickedBatch, setPickedBatch] = useState('')
 
@@ -36,6 +45,8 @@ export default function Students() {
     } catch (x) { setMsg((x as Error).message) }
   }
   useEffect(() => { load() }, [])
+  // Opened from a dashboard number: go straight to the list, below the import tools
+  useEffect(() => { if (jump && records.length) { list.current?.scrollIntoView(); setJump(false) } }, [jump, records])
 
   async function onFile(f: File | undefined) {
     if (!f) return
@@ -102,16 +113,21 @@ export default function Students() {
   const rows = useMemo(() => groups.map(g => {
     const emails = new Set(g.records.map(r => r.email.toLowerCase()))
     const res = checkEligibility(g.merged, { applications: apps.filter(a => emails.has(a.email.toLowerCase())), exceptions: excs.filter(x => emails.has(x.email.toLowerCase())) })
-    return { g, r: g.merged, res }
-  }).filter(({ g, r, res }) =>
+    const eligible = byCycle ? res.eligible : canApplyToDrives(g.merged)
+    const why = byCycle ? [...res.checks.filter(c => !c.ok).map(c => c.rule), ...res.blockers]
+      : res.checks.filter(c => !c.ok && (c.rule === 'Attendance' || c.rule === 'Academics')).map(c => c.rule === 'Attendance'
+        ? (g.merged.attendance_pct == null ? 'Attendance not on record' : `Attendance below ${POLICY.minAttendancePct}%`)
+        : (g.merged.cgpa == null ? 'CGPA not on record' : `CGPA below ${POLICY.minCgpa}`))
+    return { g, r: g.merged, eligible, exception: byCycle && !!res.viaException, why }
+  }).filter(({ g, r, eligible }) =>
     inWho(g) &&
     (!batch || r.batch?.trim() === batch) &&
     (!q || `${g.records.map(x => x.email).join(' ')} ${r.name ?? ''} ${r.uid ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
-    (only === 'all' || (only === 'eligible') === res.eligible))
-    .sort((a, b) => (a.r.name ?? a.r.email).localeCompare(b.r.name ?? b.r.email)), [groups, apps, excs, q, only, who, batch]) // eslint-disable-line react-hooks/exhaustive-deps
+    (!only || ELIGIBILITY[only] === eligible))
+    .sort((a, b) => (a.r.name ?? a.r.email).localeCompare(b.r.name ?? b.r.email)), [groups, apps, excs, q, only, byCycle, who, batch]) // eslint-disable-line react-hooks/exhaustive-deps
   const currentCount = groups.filter(g => g.current).length
 
-  const eligibleCount = rows.filter(x => x.res.eligible).length
+  const eligibleCount = rows.filter(x => x.eligible).length
 
   return (
     <div className="space-y-6">
@@ -138,7 +154,7 @@ export default function Students() {
 
       <MarksImport />
 
-      <section className="card space-y-3">
+      <section ref={list} className="card space-y-3 scroll-mt-28">
         <div className="flex flex-wrap gap-2 items-center">
           <h2 className="font-semibold mr-2">Students ({rows.length})</h2>
           <span className="pill-ok">{eligibleCount} eligible in view</span>
@@ -152,22 +168,25 @@ export default function Students() {
             <option value="">All batches</option>
             {batches.map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}
           </select>
-          <select className="input max-w-[10rem]" aria-label="Eligibility" value={only} onChange={e => setOnly(e.target.value as typeof only)}>
-            <option value="all">All</option><option value="eligible">Eligible</option><option value="not">Not eligible</option>
+          <select className="input max-w-[14rem]" aria-label="Eligibility" value={only} onChange={e => url.set('eligible', e.target.value)}>
+            <option value="">Eligible or not</option>
+            <optgroup label="Company drives"><option value="drive">Eligible for drives</option><option value="drive-not">Not eligible for drives</option></optgroup>
+            <optgroup label="Selection cycle"><option value="cycle">Eligible for cycle</option><option value="cycle-not">Not eligible for cycle</option></optgroup>
           </select>
         </div>
+        <p className="text-xs text-vs-mute">{byCycle ? `Eligible for a selection cycle: ${DRIVE_RULE}, second year or above, no backlog or recent conduct case, and no active application.` : `Eligible for company drives: ${DRIVE_RULE}.`}</p>
         <div className="overflow-auto">
           <table className="table min-w-[800px]">
             <thead><tr><th>Student</th><th>College</th><th>Batch</th><th>Year</th><th>Attend.</th><th>CGPA / SGPA</th><th>Backlogs</th><th>Eligible</th><th>Why not</th></tr></thead>
-            <tbody>{rows.map(({ g, r, res }) => (
+            <tbody>{rows.map(({ g, r, eligible, exception, why }) => (
               <tr key={g.key}>
                 <td>{r.name ?? '—'}<div className="text-xs text-vs-mute">{r.uid ? `Student ID ${r.uid}` : <span className="text-amber-600">No Student ID</span>}</div>
                   {g.records.map(x => <div key={x.email} className="text-xs text-vs-mute">{x.email}</div>)}
                   {g.records.length > 1 && <div className="text-[11px] text-amber-600">{g.records.length} logins (emails) for this student</div>}</td>
                 <td>{r.campus ?? <span className="text-vs-mute text-xs">from profile</span>}</td>
                 <td>{r.batch ?? '—'}</td><td>{r.year ?? '—'}</td><td>{r.attendance_pct ?? '—'}%</td><td>{r.cgpa ?? '—'} / {r.last_sem_sgpa ?? '—'}</td><td>{r.backlogs}</td>
-                <td>{res.eligible ? <span className="pill-ok">Yes{res.viaException ? ' (exception)' : ''}</span> : <span className="pill-bad">No</span>}</td>
-                <td className="text-xs text-vs-mute">{[...res.checks.filter(c => !c.ok).map(c => c.rule), ...res.blockers].join('; ')}</td>
+                <td>{eligible ? <span className="pill-ok">Yes{exception ? ' (exception)' : ''}</span> : <span className="pill-bad">No</span>}</td>
+                <td className="text-xs text-vs-mute">{why.join('; ')}</td>
               </tr>
             ))}</tbody>
           </table>

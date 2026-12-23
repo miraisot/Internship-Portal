@@ -65,7 +65,7 @@ Both apps use **the same Supabase project**:
 - **Layout:** left sidebar, and one **college filter** in the top bar that every admin page
   follows (remembered across pages). Special admins switch colleges; approved and college
   admins are fixed to their own.
-- **Dashboard:** HR lead progress (how many leads got to contacted, interested, JD received, profile screening,
+- **Dashboard:** eligible and not eligible students (75%+ attendance, CGPA 8+, of current students), HR lead progress (how many leads got to contacted, interested, JD received, profile screening,
   drive), leads at each stage, drives by stage and mode, students and pending approvals, candidate outcomes,
   coordinators, follow-ups due, coming up. Numbers open the matching filtered list. **Customise** shows, hides and
   reorders sections, saved per admin in their browser. Rules are in `src/lib/leadOverview.ts`. The stages JD received,

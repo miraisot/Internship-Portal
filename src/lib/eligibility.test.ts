@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkEligibility, driveBlocker, testsResult, interviewResult, poolWindow } from './eligibility.ts'
+import { checkEligibility, driveBlocker, testsResult, interviewResult, poolWindow, canApplyToDrives } from './eligibility.ts'
 import type { Application, ExceptionClaim, StudentRecord } from './types.ts'
 
 const now = new Date('2026-12-02T10:00:00Z')
@@ -86,4 +86,9 @@ test('interview needs 60% in every part', () => {
 })
 test('pool lasts 6 months', () => {
   assert.deepEqual(poolWindow(now), { pool_from: '2026-12-02', pool_until: '2027-06-02' })
+})
+
+test('drive rule: 75 attendance and CGPA 8 are enough, backlogs and year do not count', () => {
+  const r = (attendance_pct: number | null, cgpa: number | null) => canApplyToDrives({ attendance_pct, cgpa, backlogs: 3, year: 1, batch: null } as unknown as StudentRecord)
+  assert.deepEqual([r(75, 8), r(74.9, 9), r(90, 7.99), r(null, 9), r(90, null)], [true, false, false, false, false])
 })
